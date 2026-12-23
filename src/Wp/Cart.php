@@ -50,7 +50,7 @@ final class Cart
             return;
         }
         $lines = self::lines($cart);
-        self::$result = Engine::cart(Rules::live(), $lines, Shopper::context($cart));
+        self::$result = Engine::cart(Rules::live(), array_values($lines), Shopper::context($cart));
         foreach ($cart->get_cart() as $key => $item) {
             $product = is_array($item) ? $item['data'] ?? null : null;
             $line = $lines[(string) $key] ?? null;
@@ -73,7 +73,7 @@ final class Cart
         $lines = [];
         foreach ($cart->get_cart() as $key => $item) {
             $product = is_array($item) ? $item['data'] ?? null : null;
-            if (!$product instanceof WC_Product || !is_array($item)) {
+            if (!$product instanceof WC_Product) {
                 continue;
             }
             // The shown price: catalog rules included. Once a line is priced here, Catalog leaves it alone.
@@ -86,7 +86,7 @@ final class Cart
                 (string) $key,
                 $product->get_id(),
                 $parent,
-                array_values(array_map(intval(...), wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id()))),
+                array_values(array_map(static fn(mixed $id): int => is_numeric($id) ? (int) $id : 0, wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id()))),
                 is_numeric($item['quantity'] ?? null) ? (int) $item['quantity'] : 0,
                 $base,
             );
@@ -96,7 +96,7 @@ final class Cart
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public static function rates(mixed $rates, mixed $package): array
     {
@@ -144,7 +144,7 @@ final class Cart
         }
         [$before, $after] = self::$prices[$product];
 
-        return $after < $before ? wc_format_sale_price((float) wc_get_price_to_display($product, ['price' => $before]), (float) wc_get_price_to_display($product, ['price' => $after])) : $html;
+        return $after < $before ? wc_format_sale_price((string) wc_get_price_to_display($product, ['price' => $before]), (string) wc_get_price_to_display($product, ['price' => $after])) : $html;
     }
 
     /** Records on the order which rules it used and what each gave. */
@@ -184,7 +184,8 @@ final class Cart
     /** @return list<string> */
     private static function rulesOf(WC_Order $order): array
     {
-        $applied = json_decode((string) $order->get_meta(self::APPLIED), true);
+        $raw = $order->get_meta(self::APPLIED);
+        $applied = is_string($raw) ? json_decode($raw, true) : null;
 
         return is_array($applied) ? array_map(strval(...), array_keys($applied)) : [];
     }

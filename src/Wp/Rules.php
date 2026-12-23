@@ -187,7 +187,7 @@ final class Rules
     {
         $used = [];
         foreach (array_keys(self::live()) as $id) {
-            $used[(string) $id] = (int) get_post_meta((int) $id, self::USED, true);
+            $used[(string) $id] = self::uses((int) $id);
         }
 
         return $used;
@@ -217,7 +217,7 @@ final class Rules
     {
         foreach ($ruleIds as $ruleId) {
             $id = (int) $ruleId;
-            update_post_meta($id, self::USED, max(0, (int) get_post_meta($id, self::USED, true) + $sign));
+            update_post_meta($id, self::USED, max(0, self::uses($id) + $sign));
             if ($customer !== null) {
                 $by = self::byCustomer($id);
                 $by[$customer] = max(0, ($by[$customer] ?? 0) + $sign);
@@ -233,10 +233,19 @@ final class Rules
         update_option(self::VERSION, (string) microtime(true), true);
     }
 
+    /** How many orders used the rule. */
+    public static function uses(int $id): int
+    {
+        $uses = get_post_meta($id, self::USED, true);
+
+        return is_numeric($uses) ? (int) $uses : 0;
+    }
+
     /** @return array<array-key, int> */
     private static function byCustomer(int $id): array
     {
-        $by = json_decode((string) get_post_meta($id, self::USED_BY, true), true);
+        $raw = get_post_meta($id, self::USED_BY, true);
+        $by = is_string($raw) ? json_decode($raw, true) : null;
 
         return is_array($by) ? array_filter($by, is_int(...)) : [];
     }

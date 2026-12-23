@@ -9,7 +9,6 @@ namespace WooDiscountRules\Wp;
 use DateTimeImmutable;
 use Exception;
 use WC_Product;
-use WC_Shipping_Method;
 use WC_Shipping_Zones;
 use WooDiscountRules\Adjustment;
 use WooDiscountRules\CouponPolicy;
@@ -17,7 +16,6 @@ use WooDiscountRules\Effect;
 use WooDiscountRules\Rule;
 use WooDiscountRules\TierLines;
 use WP_Post;
-use WP_Term;
 
 /**
  * Rules in the admin (Marketing → Discount rules): the list shows each rule's discount, dates, priority and uses;
@@ -55,15 +53,18 @@ final class Admin
 
     public static function column(mixed $column, mixed $id): void
     {
-        $rule = is_int($id) ? Rules::get($id) : null;
-        if ($rule === null || !is_int($id)) {
+        if (!is_int($id)) {
+            return;
+        }
+        $rule = Rules::get($id);
+        if ($rule === null) {
             return;
         }
         $text = match ($column) {
             'wcdr_discount' => self::summary($rule),
             'wcdr_dates' => self::dates($rule),
             'wcdr_priority' => (string) $rule->priority,
-            'wcdr_used' => (string) (int) get_post_meta($id, Rules::USED, true) . ($rule->usageLimit === null ? '' : ' / ' . $rule->usageLimit),
+            'wcdr_used' => (string) Rules::uses($id) . ($rule->usageLimit === null ? '' : ' / ' . $rule->usageLimit),
             default => null,
         };
         if ($text !== null) {
@@ -120,7 +121,7 @@ final class Admin
             . '<p class="description">' . esc_html__('Shipping discounts: on these methods and zones (empty: all). 100% off is free shipping.', self::DOMAIN) . '</p>');
         self::row(__('Limits', self::DOMAIN), '<label>' . esc_html__('Largest discount per order', self::DOMAIN) . ' ' . self::number('cap', $rule->cap, '0.01') . '</label> <label>' . esc_html__('Uses in all', self::DOMAIN) . ' ' . self::number('usage_limit', $rule->usageLimit, '1') . '</label> <label>' . esc_html__('Uses per customer', self::DOMAIN) . ' ' . self::number('customer_limit', $rule->customerLimit, '1') . '</label>'
             /* translators: %d: how many orders used the rule */
-            . '<p class="description">' . esc_html(sprintf(__('Used by %d orders so far.', self::DOMAIN), (int) get_post_meta($post->ID, Rules::USED, true))) . '</p>');
+            . '<p class="description">' . esc_html(sprintf(__('Used by %d orders so far.', self::DOMAIN), Rules::uses($post->ID))) . '</p>');
         if ($rule->externalId !== null) {
             self::row(__('Mirrored from', self::DOMAIN), '<code>' . esc_html($rule->externalId) . '</code>');
         }
@@ -134,7 +135,6 @@ final class Admin
             return;
         }
         $form = is_array($_POST['wcdr'] ?? null) ? wp_unslash($_POST['wcdr']) : [];
-        $form = is_array($form) ? $form : [];
         $current = Rules::get($id);
         try {
             $rule = self::fromForm($form, $post->post_title, $current?->externalId);
@@ -220,7 +220,8 @@ final class Admin
 
     private static function dates(Rule $rule): string
     {
-        $format = (string) get_option('date_format', 'Y-m-d');
+        $option = get_option('date_format', 'Y-m-d');
+        $format = is_string($option) && $option !== '' ? $option : 'Y-m-d';
         $from = $rule->from === null ? '' : wp_date($format, $rule->from->getTimestamp());
         $until = $rule->until === null ? '' : wp_date($format, $rule->until->getTimestamp());
 
@@ -268,7 +269,7 @@ final class Admin
     }
 
     /**
-     * @param array<string, string> $options
+     * @param array<array-key, string> $options
      * @param list<string> $chosen
      */
     private static function multi(string $name, array $options, array $chosen, string $placeholder): string
@@ -323,9 +324,7 @@ final class Admin
         $terms = get_terms(['taxonomy' => 'product_cat', 'hide_empty' => false]);
         $options = [];
         foreach (is_array($terms) ? $terms : [] as $term) {
-            if ($term instanceof WP_Term) {
-                $options[(string) $term->term_id] = $term->name;
-            }
+            $options[(string) $term->term_id] = $term->name;
         }
 
         return self::multi($name, $options, array_map(strval(...), $ids), __('Categories', self::DOMAIN));
@@ -361,9 +360,7 @@ final class Admin
     {
         $options = [];
         foreach (WC()->shipping()->get_shipping_methods() as $id => $method) {
-            if ($method instanceof WC_Shipping_Method) {
-                $options[(string) $id] = $method->get_method_title();
-            }
+            $options[(string) $id] = $method->get_method_title();
         }
 
         return self::multi('methods', $options, $chosen, __('Shipping methods', self::DOMAIN));

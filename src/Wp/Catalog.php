@@ -75,7 +75,8 @@ final class Catalog
         $hash = is_array($hash) ? $hash : [];
         if (self::rules() !== []) {
             $context = self::context();
-            $hash[] = 'wcdr:' . get_option(Rules::VERSION, '') . ':' . implode(',', $context->roles) . ':' . implode(',', $context->segments) . ':' . $context->customerId;
+            $version = get_option(Rules::VERSION, '');
+            $hash[] = 'wcdr:' . (is_scalar($version) ? (string) $version : '') . ':' . implode(',', $context->roles) . ':' . implode(',', $context->segments) . ':' . $context->customerId;
         }
 
         return $hash;
@@ -88,7 +89,7 @@ final class Catalog
             return $price;
         }
         $parent = $product->get_parent_id();
-        $categories = array_values(array_map(intval(...), wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id())));
+        $categories = array_values(array_map(static fn(mixed $id): int => is_numeric($id) ? (int) $id : 0, wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id())));
 
         return Engine::catalog($rules, $product->get_id(), $parent, $categories, $price, self::context());
     }

@@ -136,8 +136,8 @@ final readonly class Rule
     /** @return array<string, mixed> */
     public function toArray(): array
     {
-        $ints = static fn(array $ids): array => array_values(array_unique($ids));
-        $strings = static fn(array $values): array => array_values(array_unique($values));
+        $ints = static fn(int ...$ids): array => array_values(array_unique($ids));
+        $strings = static fn(string ...$values): array => array_values(array_unique($values));
 
         return [
             'name' => $this->name,
@@ -151,22 +151,22 @@ final readonly class Rule
             'code' => $this->code,
             'from' => $this->from?->setTimezone(new DateTimeZone('UTC'))->format(self::DATE),
             'until' => $this->until?->setTimezone(new DateTimeZone('UTC'))->format(self::DATE),
-            'products' => $ints($this->products),
-            'categories' => $ints($this->categories),
-            'exclude_products' => $ints($this->excludeProducts),
+            'products' => $ints(...$this->products),
+            'categories' => $ints(...$this->categories),
+            'exclude_products' => $ints(...$this->excludeProducts),
             'min_quantity' => $this->minQuantity,
             'min_subtotal' => $this->minSubtotal,
             'buy' => $this->buy,
             'get' => $this->get,
-            'get_products' => $ints($this->getProducts),
-            'get_categories' => $ints($this->getCategories),
+            'get_products' => $ints(...$this->getProducts),
+            'get_categories' => $ints(...$this->getCategories),
             'max_applications' => $this->maxApplications,
             'tiers' => array_map(static fn(Tier $tier): array => ['min' => $tier->min, 'value' => $tier->value], $this->tiers),
-            'roles' => $strings($this->roles),
-            'customers' => $ints($this->customers),
-            'segments' => $strings($this->segments),
-            'methods' => $strings($this->methods),
-            'zones' => $ints($this->zones),
+            'roles' => $strings(...$this->roles),
+            'customers' => $ints(...$this->customers),
+            'segments' => $strings(...$this->segments),
+            'methods' => $strings(...$this->methods),
+            'zones' => $ints(...$this->zones),
             'cap' => $this->cap,
             'usage_limit' => $this->usageLimit,
             'customer_limit' => $this->customerLimit,

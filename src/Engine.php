@@ -148,8 +148,8 @@ final class Engine
      * The rule's discount on each matching line, from the totals the earlier rules left.
      *
      * @param list<Line> $lines
-     * @param array<string, float> $totals
-     * @return array<string, float>
+     * @param array<array-key, float> $totals
+     * @return array<array-key, float>
      */
     private static function discounts(Rule $rule, array $lines, array $totals, Context $context): array
     {
@@ -216,30 +216,15 @@ final class Engine
      * @param list<Line> $lines
      * @param list<Line> $matching
      * @param callable(Line): float $unit
-     * @return array<string, float>
+     * @return array<array-key, float>
      */
     private static function buyXGetY(Rule $rule, array $lines, array $matching, callable $unit): array
     {
         $same = $rule->getProducts === [] && $rule->getCategories === [];
         $getRule = $same ? $rule : new Rule($rule->name, Effect::Product, products: $rule->getProducts, categories: $rule->getCategories, excludeProducts: $rule->excludeProducts);
         $offered = $same ? $matching : array_values(array_filter($lines, static fn(Line $line): bool => $line->quantity > 0 && self::targets($getRule, $line)));
-        /**
-         * @param list<Line> $pool
-         * @return list<array{string, string, float}> unit ID, line key, unit price
-         */
-        $units = static function (array $pool, bool $dearestFirst) use ($unit): array {
-            $list = [];
-            foreach ($pool as $line) {
-                for ($i = 0; $i < $line->quantity; ++$i) {
-                    $list[] = [$line->key . '#' . $i, $line->key, $unit($line)];
-                }
-            }
-            usort($list, static fn(array $a, array $b): int => $dearestFirst ? $b[2] <=> $a[2] : $a[2] <=> $b[2]);
-
-            return $list;
-        };
-        $buyable = $units($matching, true);
-        $cheapest = $units($offered, false);
+        $buyable = self::units($matching, true, $unit);
+        $cheapest = self::units($offered, false, $unit);
         $used = [];
         $discounts = [];
         $rounds = 0;
@@ -261,6 +246,26 @@ final class Engine
         }
 
         return $discounts;
+    }
+
+    /**
+     * Every unit of the lines, dearest or cheapest first.
+     *
+     * @param list<Line> $pool
+     * @param callable(Line): float $unit
+     * @return list<array{string, string, float}> unit ID, line key, unit price
+     */
+    private static function units(array $pool, bool $dearestFirst, callable $unit): array
+    {
+        $list = [];
+        foreach ($pool as $line) {
+            for ($i = 0; $i < $line->quantity; ++$i) {
+                $list[] = [$line->key . '#' . $i, $line->key, $unit($line)];
+            }
+        }
+        usort($list, static fn(array $a, array $b): int => $dearestFirst ? $b[2] <=> $a[2] : $a[2] <=> $b[2]);
+
+        return $list;
     }
 
     /**
@@ -293,7 +298,7 @@ final class Engine
      * Whether the matching lines reach the rule's minimum quantity and subtotal (and, when it targets items, exist).
      *
      * @param list<Line> $lines
-     * @param array<string, float> $totals
+     * @param array<array-key, float> $totals
      */
     private static function qualifies(Rule $rule, array $lines, array $totals): bool
     {
@@ -319,7 +324,7 @@ final class Engine
 
     /**
      * @param list<Line> $lines
-     * @return array<string, float>
+     * @return array<array-key, float>
      */
     private static function totals(array $lines): array
     {
@@ -343,7 +348,7 @@ final class Engine
     }
 
     /**
-     * @param array<array-key, array<string, float>> $applied by rule key, each by line key
+     * @param array<array-key, array<array-key, float>> $applied by rule key, each by line key
      */
     private static function result(array $applied, Context $context): Result
     {
