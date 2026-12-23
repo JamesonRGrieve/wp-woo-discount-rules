@@ -40,6 +40,12 @@ final class Plugin
                     implode(', ', $missing),
                 )) . '</p></div>';
             });
+
+            return;
         }
+        add_action('init', Rules::register(...));
+        Admin::register();
+        Cart::register();
+        Catalog::register();
     }
 }

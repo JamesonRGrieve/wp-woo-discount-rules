@@ -15,17 +15,70 @@ a concern natively, a companion plugin like this one holds it, one plugin per co
 - Capped and stepped discounts; customer-group and segment targeting; schedules.
 - Catalog price rules, tiered and bulk pricing.
 
-## Contract
+## What it does
 
-- A stable data model and a PHP API the importer writes into idempotently: an unchanged source causes zero
-  writes.
-- Usable on its own as a WooCommerce plugin, with an admin UI to view and edit its records.
-- Requires WooCommerce; it does nothing until they are active.
+A **rule** discounts one of:
+
+| Effect | Discounts |
+|---|---|
+| Each item | every unit of the targeted items: % off, an amount off, or a fixed price |
+| Order subtotal | the targeted items' subtotal: % off, or an amount spread across them |
+| Buy X get Y | for every X units bought, the Y cheapest units on offer (100% off is free) |
+| Bulk pricing | every targeted unit at the tier the quantity reaches |
+| Tiered pricing | each unit at the tier its own position reaches (units 1–9 at one price, 10+ at the next) |
+| Shipping | the shipping rates on chosen methods and zones (100% off is free shipping) |
+| Catalog price | the product's own price, shown as a sale price everywhere |
+
+Each rule can be limited to products and categories (with exclusions), to customers by role, account or
+segment, to dates, to a minimum quantity or subtotal, to a coupon code on the cart, and to a number of uses in
+all and per customer; a cap limits its discount per order.
+
+**How rules combine:** catalog rules set product prices; cart rules then apply by priority (lowest first), each
+to the prices the earlier ones left; WooCommerce coupons apply last, to the discounted prices. A rule can stand
+aside while a coupon is applied. An exclusive rule that applies is the only one that does. Uses are counted when
+an order is placed and given back when it is cancelled or fails.
+
+Rules are edited under **Marketing → Discount rules** (a rule is live while published and switched on). Cart lines
+show their price before the rules struck through.
+
+## PHP API
+
+```php
+use WooDiscountRules\Adjustment;
+use WooDiscountRules\Effect;
+use WooDiscountRules\Rule;
+use WooDiscountRules\Tier;
+use WooDiscountRules\Wp\Rules;
+
+// A rule mirrored from another system: found again by its external ID; unchanged, it writes nothing.
+$id = Rules::upsert('shopify:gid://shopify/DiscountAutomaticNode/1', new Rule(
+    'Buy 2 tees, get 1 free',
+    Effect::BuyXGetY,
+    value: 100,
+    buy: 2,
+    get: 1,
+    categories: [$tees],
+    customerLimit: 1,
+    externalId: 'shopify:gid://shopify/DiscountAutomaticNode/1',
+));
+Rules::upsert('magento:catalogrule:4', new Rule('Wholesale', Effect::Catalog, value: 15, segments: ['wholesale'], externalId: 'magento:catalogrule:4'));
+Rules::upsert('bigcommerce:bulk:12', new Rule('Mug bulk', Effect::Bulk, Adjustment::FixedPrice, products: [$mug],
+    tiers: [new Tier(10, 9.5), new Tier(50, 8)], externalId: 'bigcommerce:bulk:12'));
+
+Rules::remove('shopify:gid://shopify/DiscountAutomaticNode/1');  // gone from the source
+Rules::setSegments($userId, ['wholesale']);                     // segments rules can target
+Rules::get($id);                                                // the rule, or null
+Rules::live();                                                  // published rules, by ID
+```
+
+`Rule` refuses what can't be enforced (a percentage over 100, buy X get Y without X and Y, bulk pricing without
+tiers, a catalog rule with a code, dates that end before they start). The engine (`Engine::cart`,
+`Engine::shipping`, `Engine::catalog`) works without WordPress.
 
 ## Status
 
-Scaffold: the plugin boots, checks its required plugins and runs the full quality gate. The features above
-are tracked on its Deck card (http://192.168.1.12/index.php/apps/deck/board/3/card/392).
+The rule model, engine, cart, shipping and catalog pricing, use counting and the admin screens are built, with
+unit tests. Tracked on the importer's Deck card (http://192.168.1.12/index.php/apps/deck/board/12/card/460).
 
 ## Development
 
