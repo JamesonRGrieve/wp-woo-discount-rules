@@ -17,7 +17,7 @@ final class Engine
     /**
      * Rules that discount lines, applied to the cart.
      *
-     * @param array<string, Rule> $rules by key
+     * @param array<array-key, Rule> $rules by key
      * @param list<Line> $lines
      */
     public static function cart(array $rules, array $lines, Context $context): Result
@@ -54,9 +54,9 @@ final class Engine
     /**
      * A shipping rate's cost after the shipping rules.
      *
-     * @param array<string, Rule> $rules by key
+     * @param array<array-key, Rule> $rules by key
      * @param list<Line> $lines
-     * @return array{float, array<string, float>} the new cost, and the discount each rule gave
+     * @return array{float, array<array-key, float>} the new cost, and the discount each rule gave
      */
     public static function shipping(array $rules, array $lines, Context $context, string $methodId, string $rateId, int $zoneId, float $cost): array
     {
@@ -90,7 +90,7 @@ final class Engine
     /**
      * A product's price after the catalog rules.
      *
-     * @param array<string, Rule> $rules by key
+     * @param array<array-key, Rule> $rules by key
      * @param list<int> $categoryIds
      */
     public static function catalog(array $rules, int $productId, int $parentId, array $categoryIds, float $price, Context $context): float
@@ -332,8 +332,8 @@ final class Engine
     }
 
     /**
-     * @param array<string, Rule> $rules
-     * @return array<string, Rule>
+     * @param array<array-key, Rule> $rules
+     * @return array<array-key, Rule>
      */
     private static function sorted(array $rules): array
     {
@@ -343,7 +343,7 @@ final class Engine
     }
 
     /**
-     * @param array<string, array<string, float>> $applied by rule key, each by line key
+     * @param array<array-key, array<string, float>> $applied by rule key, each by line key
      */
     private static function result(array $applied, Context $context): Result
     {

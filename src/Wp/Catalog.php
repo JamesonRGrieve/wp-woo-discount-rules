@@ -93,7 +93,7 @@ final class Catalog
         return Engine::catalog($rules, $product->get_id(), $parent, $categories, $price, self::context());
     }
 
-    /** @return array<string, Rule> */
+    /** @return array<array-key, Rule> */
     private static function rules(): array
     {
         return array_filter(Rules::live(), static fn(Rule $rule): bool => $rule->effect === Effect::Catalog);

@@ -18,8 +18,8 @@ final readonly class Context
      * @param list<string> $roles
      * @param list<string> $segments
      * @param list<string> $coupons codes on the cart
-     * @param array<string, int> $used each rule's uses so far, by rule key
-     * @param array<string, int> $usedByCustomer this customer's uses of each rule, by rule key
+     * @param array<array-key, int> $used each rule's uses so far, by rule key
+     * @param array<array-key, int> $usedByCustomer this customer's uses of each rule, by rule key
      */
     public function __construct(
         public DateTimeImmutable $now,

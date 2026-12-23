@@ -45,7 +45,7 @@ final class Rules
 
     private const DOMAIN = 'wp-woo-discount-rules';
 
-    /** @var array<string, Rule>|null */
+    /** @var array<array-key, Rule>|null */
     private static ?array $live = null;
 
     public static function register(): void
@@ -78,7 +78,7 @@ final class Rules
     /**
      * The published rules, by post ID (as a string key).
      *
-     * @return array<string, Rule>
+     * @return array<array-key, Rule>
      */
     public static function live(): array
     {
@@ -181,7 +181,7 @@ final class Rules
     /**
      * Each live rule's uses so far.
      *
-     * @return array<string, int>
+     * @return array<array-key, int>
      */
     public static function used(): array
     {
@@ -196,7 +196,7 @@ final class Rules
     /**
      * One customer's uses of each live rule.
      *
-     * @return array<string, int>
+     * @return array<array-key, int>
      */
     public static function usedBy(?string $customer): array
     {
@@ -233,7 +233,7 @@ final class Rules
         update_option(self::VERSION, (string) microtime(true), true);
     }
 
-    /** @return array<string, int> */
+    /** @return array<array-key, int> */
     private static function byCustomer(int $id): array
     {
         $by = json_decode((string) get_post_meta($id, self::USED_BY, true), true);

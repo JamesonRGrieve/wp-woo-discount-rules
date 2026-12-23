@@ -11,7 +11,7 @@ final readonly class Result
 {
     /**
      * @param array<string, float> $lines discount on each line's total, by line key
-     * @param array<string, float> $rules discount each applied rule gave, by rule key
+     * @param array<array-key, float> $rules discount each applied rule gave, by rule key
      */
     public function __construct(
         public array $lines = [],
