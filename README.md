@@ -78,7 +78,7 @@ tiers, a catalog rule with a code, dates that end before they start). The engine
 ## Status
 
 The rule model, engine, cart, shipping and catalog pricing, use counting and the admin screens are built, with
-unit tests. Tracked on the importer's Deck card (http://192.168.1.12/index.php/apps/deck/board/12/card/460).
+unit tests. It has not yet been run end to end on a real WooCommerce store.
 
 ## Development
 
