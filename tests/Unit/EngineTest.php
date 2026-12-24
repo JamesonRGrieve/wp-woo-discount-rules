@@ -48,6 +48,14 @@ final class EngineTest extends TestCase
         self::assertSame(['tee' => 6.0], $result->lines);
     }
 
+    public function testATranslationIsTargetedThroughItsOriginal(): void
+    {
+        $rules = ['1' => new Rule('Mugs 25%', Effect::Catalog, value: 25, products: [10])];
+
+        self::assertSame(15.0, Engine::catalog($rules, 11, 0, [], 20.0, $this->context, [10]));
+        self::assertSame(20.0, Engine::catalog($rules, 11, 0, [], 20.0, $this->context));
+    }
+
     public function testOrderAmountIsSpreadAcrossTheLinesAndCapped(): void
     {
         $rules = ['1' => new Rule('10 off', Effect::Order, Adjustment::AmountOff, 10)];

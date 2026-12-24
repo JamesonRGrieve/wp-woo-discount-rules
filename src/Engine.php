@@ -92,10 +92,11 @@ final class Engine
      *
      * @param array<array-key, Rule> $rules by key
      * @param list<int> $categoryIds
+     * @param list<int> $same other IDs of the same goods (translations)
      */
-    public static function catalog(array $rules, int $productId, int $parentId, array $categoryIds, float $price, Context $context): float
+    public static function catalog(array $rules, int $productId, int $parentId, array $categoryIds, float $price, Context $context, array $same = []): float
     {
-        $line = new Line('catalog', $productId, $parentId, $categoryIds, 1, $price);
+        $line = new Line('catalog', $productId, $parentId, $categoryIds, 1, $price, $same);
         $candidates = array_filter(self::sorted($rules), static fn(Rule $rule, string|int $key): bool => $rule->effect === Effect::Catalog && self::eligible($rule, $context, (string) $key) && self::targets($rule, $line), ARRAY_FILTER_USE_BOTH);
         foreach ($candidates as $rule) {
             if ($rule->exclusive && $rule->adjustment->apply($price, $rule->value) < $price) {
@@ -319,7 +320,7 @@ final class Engine
     /** @param list<int> $ids */
     private static function listed(Line $line, array $ids): bool
     {
-        return in_array($line->productId, $ids, true) || ($line->parentId > 0 && in_array($line->parentId, $ids, true));
+        return array_intersect([$line->productId, $line->parentId, ...$line->same], $ids) !== [];
     }
 
     /**

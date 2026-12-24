@@ -12,6 +12,7 @@ final readonly class Line
     /**
      * @param int $parentId the variable product of a variation, else 0
      * @param list<int> $categoryIds
+     * @param list<int> $same other IDs of the same goods (translations)
      */
     public function __construct(
         public string $key,
@@ -20,6 +21,7 @@ final readonly class Line
         public array $categoryIds,
         public int $quantity,
         public float $price,
+        public array $same = [],
     ) {}
 
     public function total(): float

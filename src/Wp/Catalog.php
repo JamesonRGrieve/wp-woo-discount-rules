@@ -91,7 +91,7 @@ final class Catalog
         $parent = $product->get_parent_id();
         $categories = array_values(array_map(static fn(mixed $id): int => is_numeric($id) ? (int) $id : 0, wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id())));
 
-        return Engine::catalog($rules, $product->get_id(), $parent, $categories, $price, self::context());
+        return Engine::catalog($rules, $product->get_id(), $parent, Same::categories($categories), $price, self::context(), Same::products($product->get_id(), $parent));
     }
 
     /** @return array<array-key, Rule> */

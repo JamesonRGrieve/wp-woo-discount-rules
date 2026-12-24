@@ -86,9 +86,10 @@ final class Cart
                 (string) $key,
                 $product->get_id(),
                 $parent,
-                array_values(array_map(static fn(mixed $id): int => is_numeric($id) ? (int) $id : 0, wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id()))),
+                Same::categories(array_values(array_map(static fn(mixed $id): int => is_numeric($id) ? (int) $id : 0, wc_get_product_cat_ids($parent > 0 ? $parent : $product->get_id())))),
                 is_numeric($item['quantity'] ?? null) ? (int) $item['quantity'] : 0,
                 $base,
+                Same::products($product->get_id(), $parent),
             );
         }
 
