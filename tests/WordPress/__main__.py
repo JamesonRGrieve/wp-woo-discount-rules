@@ -112,9 +112,11 @@ def once(shop: Shop) -> None:
     who.add(shop.id["rug"])
     shop.check("a guest is a stranger until the checkout", passed=who.lines() == [("Rug", 1, 2500)], found=who.lines())
     status, answer = who.pay()
-    good = status == 409 and "Once each" in str(answer) and uses(shop, "once") == 1
-    shop.check("which knows them by their email address", passed=good, found=(status, answer))
-    shop.check("and shows them the full price", passed=who.lines() == [("Rug", 1, 5000)], found=who.lines())
+    # The block checkout sends the address while it is typed, so the price changes before the order is placed.
+    number = at(answer, "order_id") or 0
+    total = shop.php(f"echo (float) wc_get_order({number})->get_total();") if number else ""
+    good = status == 200 and total == "50" and uses(shop, "once") == 1
+    shop.check("which knows them by their address and asks the full price", passed=good, found=(status, total))
 
 
 def main() -> int:
