@@ -19,6 +19,7 @@ final class Shopper
         $userId = get_current_user_id();
         $user = wp_get_current_user();
         $customer = self::key();
+        $held = array_fill_keys(Cart::heldHere(), 1);
 
         return new Context(
             new DateTimeImmutable('now'),
@@ -26,10 +27,24 @@ final class Shopper
             array_values(array_filter($user->roles, is_string(...))),
             Rules::segments($userId),
             $cart === null ? [] : array_values(array_filter($cart->get_applied_coupons(), is_string(...))),
-            Rules::used(),
-            Rules::usedBy($customer),
+            self::without(Rules::used(), $held),
+            self::without(Rules::usedBy($customer), $held),
             wc_get_price_decimals(),
         );
+    }
+
+    /**
+     * @param array<array-key, int> $used
+     * @param array<array-key, int> $held
+     * @return array<array-key, int>
+     */
+    private static function without(array $used, array $held): array
+    {
+        foreach ($used as $rule => $uses) {
+            $used[$rule] = max(0, $uses - ($held[$rule] ?? 0));
+        }
+
+        return $used;
     }
 
     /** Who the customer is for per-customer limits: their account, else their billing email; null while unknown. */

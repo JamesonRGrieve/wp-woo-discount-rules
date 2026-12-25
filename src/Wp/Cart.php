@@ -6,9 +6,11 @@ declare(strict_types=1);
 
 namespace WooDiscountRules\Wp;
 
+use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
 use WC_Cart;
 use WC_Order;
 use WC_Product;
+use WC_Session;
 use WC_Shipping_Rate;
 use WC_Shipping_Zones;
 use WeakMap;
@@ -23,6 +25,7 @@ use WooDiscountRules\Result;
  */
 final class Cart
 {
+    private const DOMAIN = 'wp-woo-discount-rules';
     public const APPLIED = '_wcdr_applied';
     public const COUNTED = '_wcdr_counted';
 
@@ -38,6 +41,8 @@ final class Cart
         add_filter('woocommerce_package_rates', self::rates(...), 30, 2);
         add_filter('woocommerce_cart_item_price', self::itemPrice(...), 30, 2);
         add_action('woocommerce_checkout_create_order', self::stamp(...));
+        // The block checkout makes its order without that one.
+        add_action('woocommerce_store_api_checkout_update_order_meta', self::stamp(...));
         add_action('woocommerce_checkout_order_created', self::counted(...));
         add_action('woocommerce_store_api_checkout_order_processed', self::counted(...));
         add_action('woocommerce_order_status_cancelled', self::uncounted(...));
@@ -158,28 +163,103 @@ final class Cart
         foreach (self::$shipping as $rule => $amount) {
             $applied[$rule] = ($applied[$rule] ?? 0.0) + $amount;
         }
-        if ($applied !== []) {
+        if ($applied === []) {
+            $order->delete_meta_data(self::APPLIED);
+        } else {
             $order->update_meta_data(self::APPLIED, (string) wp_json_encode($applied));
         }
     }
 
+    /**
+     * Before payment: the order takes a use of each rule in it, and gives back those of rules no longer in it.
+     *
+     * @throws RouteException when a rule has none left for this customer
+     */
     public static function counted(mixed $order): void
     {
-        if ($order instanceof WC_Order && $order->get_meta(self::COUNTED) === '' && self::rulesOf($order) !== []) {
-            Rules::count(self::rulesOf($order), Shopper::key($order->get_customer_id(), $order->get_billing_email()));
-            $order->update_meta_data(self::COUNTED, '1');
-            $order->save_meta_data();
+        if (!$order instanceof WC_Order) {
+            return;
         }
+        [$held, $by] = self::holds($order);
+        $rules = self::rulesOf($order);
+        $customer = Shopper::key($order->get_customer_id(), $order->get_billing_email());
+        if ($by !== $customer) {
+            Rules::giveBack($held, $by);
+            $held = [];
+        }
+        $refused = Rules::take(array_values(array_diff($rules, $held)), $customer);
+        if ($refused !== null) {
+            self::hold($order, $held, $by);
+            throw new RouteException('wcdr_used_up', esc_html(sprintf(
+                /* translators: %s: name of the discount */
+                __('The discount "%s" can\'t be used any more. Please check your cart\'s new total and try again.', self::DOMAIN),
+                $refused,
+            )), 409);
+        }
+        Rules::giveBack(array_values(array_diff($held, $rules)), $customer);
+        self::hold($order, $rules, $customer);
     }
 
+    /** A cancelled or failed order gives its uses back (once). */
     public static function uncounted(mixed $orderId): void
     {
         $order = is_int($orderId) || is_string($orderId) ? wc_get_order((int) $orderId) : null;
-        if ($order instanceof WC_Order && $order->get_meta(self::COUNTED) === '1') {
-            Rules::count(self::rulesOf($order), Shopper::key($order->get_customer_id(), $order->get_billing_email()), -1);
-            $order->update_meta_data(self::COUNTED, '0');
-            $order->save_meta_data();
+        if ($order instanceof WC_Order) {
+            [$held, $by] = self::holds($order);
+            Rules::giveBack($held, $by);
+            self::hold($order, [], $by);
         }
+    }
+
+    /**
+     * The uses held by the order this visitor is still paying for: they are theirs, not somebody else's.
+     *
+     * @return list<string> rule IDs
+     */
+    public static function heldHere(): array
+    {
+        /** @var WC_Session|null $session */
+        $session = WC()->session;
+        $held = [];
+        // The classic checkout's order, and the block checkout's.
+        foreach (['order_awaiting_payment', 'store_api_draft_order'] as $key) {
+            $id = $session?->get($key);
+            $order = is_numeric($id) && (int) $id > 0 ? wc_get_order((int) $id) : null;
+            if ($order instanceof WC_Order && $order->has_status(['pending', 'failed', 'checkout-draft'])) {
+                $held = [...$held, ...self::holds($order)[0]];
+            }
+        }
+
+        return $held;
+    }
+
+    /** @param list<string> $rules */
+    private static function hold(WC_Order $order, array $rules, ?string $customer): void
+    {
+        if ($rules === [] && $order->get_meta(self::COUNTED) === '') {
+            return;
+        }
+        $order->update_meta_data(self::COUNTED, (string) wp_json_encode(['rules' => $rules, 'customer' => $customer]));
+        $order->save_meta_data();
+    }
+
+    /**
+     * The rules an order holds a use of, and the customer they are counted for. An order from before they were written on
+     * it says only '1' (counted) or '0' (given back).
+     *
+     * @return array{list<string>, string|null}
+     */
+    private static function holds(WC_Order $order): array
+    {
+        $raw = $order->get_meta(self::COUNTED);
+        if ($raw === '1') {
+            return [self::rulesOf($order), Shopper::key($order->get_customer_id(), $order->get_billing_email())];
+        }
+        $held = is_string($raw) ? json_decode($raw, true) : null;
+        $rules = is_array($held) && is_array($held['rules'] ?? null) ? $held['rules'] : [];
+        $customer = is_array($held) ? ($held['customer'] ?? null) : null;
+
+        return [array_values(array_filter($rules, is_string(...))), is_string($customer) ? $customer : null];
     }
 
     /** @return list<string> */

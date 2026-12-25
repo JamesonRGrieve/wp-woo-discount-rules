@@ -11,6 +11,7 @@ parameters:
         - tests
         - wp-woo-discount-rules.php
     bootstrapFiles:
+        - stubs/woocommerce-store-api.php
         - vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
         - vendor/php-stubs/woocommerce-stubs/woocommerce-packages-stubs.php
         - vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php

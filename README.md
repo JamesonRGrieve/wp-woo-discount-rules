@@ -35,8 +35,9 @@ all and per customer; a cap limits its discount per order.
 
 **How rules combine:** catalog rules set product prices; cart rules then apply by priority (lowest first), each
 to the prices the earlier ones left; WooCommerce coupons apply last, to the discounted prices. A rule can stand
-aside while a coupon is applied. An exclusive rule that applies is the only one that does. Uses are counted when
-an order is placed and given back when it is cancelled or fails.
+aside while a coupon is applied. An exclusive rule that applies is the only one that does. Uses are counted
+before an order is paid, so a rule is never used more often than its limit, even by orders at the same moment; they
+are given back when the order is cancelled or fails.
 
 Rules are edited under **Marketing → Discount rules** (a rule is live while published and switched on). Cart lines
 show their price before the rules struck through.

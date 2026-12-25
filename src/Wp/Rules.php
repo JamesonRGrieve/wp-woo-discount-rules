@@ -9,6 +9,7 @@ namespace WooDiscountRules\Wp;
 use InvalidArgumentException;
 use WooDiscountRules\Rule;
 use WP_Post;
+use wpdb;
 
 /**
  * The plugin's PHP API, and where rules are kept: a `wcdr_rule` post per rule (published = live), its rule as
@@ -45,6 +46,7 @@ final class Rules
     public const VERSION = 'wcdr_version';
 
     private const DOMAIN = 'wp-woo-discount-rules';
+    private const LOCK_SECONDS = 10;
 
     /** @var array<array-key, Rule>|null */
     private static ?array $live = null;
@@ -223,20 +225,79 @@ final class Rules
     }
 
     /**
-     * Counts (or with $sign = -1 gives back) a use of each rule, by the customer.
+     * Counts a use of each rule by the customer: all of them, or none when one has reached its limit.
      *
      * @param list<string> $ruleIds
+     * @return string|null the name of the rule that is used up; null when they were counted
      */
-    public static function count(array $ruleIds, ?string $customer, int $sign = 1): void
+    public static function take(array $ruleIds, ?string $customer): ?string
     {
-        foreach ($ruleIds as $ruleId) {
-            $id = (int) $ruleId;
-            update_post_meta($id, self::USED, max(0, self::uses($id) + $sign));
-            if ($customer !== null) {
-                $by = self::byCustomer($id);
-                $by[$customer] = max(0, ($by[$customer] ?? 0) + $sign);
-                update_post_meta($id, self::USED_BY, wp_slash((string) wp_json_encode(array_filter($by))));
+        if ($ruleIds === []) {
+            return null;
+        }
+
+        return self::locked(static function () use ($ruleIds, $customer): ?string {
+            foreach ($ruleIds as $ruleId) {
+                $rule = self::live()[$ruleId] ?? null;
+                wp_cache_delete((int) $ruleId, 'post_meta');
+                $mine = $customer === null ? 0 : (self::byCustomer((int) $ruleId)[$customer] ?? 0);
+                if ($rule !== null && (self::uses((int) $ruleId) >= ($rule->usageLimit ?? PHP_INT_MAX) || $mine >= ($rule->customerLimit ?? PHP_INT_MAX))) {
+                    return $rule->name;
+                }
             }
+            foreach ($ruleIds as $ruleId) {
+                self::count((int) $ruleId, $customer, 1);
+            }
+
+            return null;
+        });
+    }
+
+    /** @param list<string> $ruleIds */
+    public static function giveBack(array $ruleIds, ?string $customer): void
+    {
+        if ($ruleIds === []) {
+            return;
+        }
+        self::locked(static function () use ($ruleIds, $customer): null {
+            foreach ($ruleIds as $ruleId) {
+                wp_cache_delete((int) $ruleId, 'post_meta');
+                self::count((int) $ruleId, $customer, -1);
+            }
+
+            return null;
+        });
+    }
+
+    private static function count(int $id, ?string $customer, int $sign): void
+    {
+        update_post_meta($id, self::USED, max(0, self::uses($id) + $sign));
+        if ($customer !== null) {
+            $by = self::byCustomer($id);
+            $by[$customer] = max(0, ($by[$customer] ?? 0) + $sign);
+            update_post_meta($id, self::USED_BY, wp_slash((string) wp_json_encode(array_filter($by))));
+        }
+    }
+
+    /**
+     * One order at a time: two that count at once would both see the last use as free.
+     *
+     * @template T
+     * @param callable(): T $change
+     * @return T
+     */
+    private static function locked(callable $change): mixed
+    {
+        global $wpdb;
+        if (!$wpdb instanceof wpdb) {
+            return $change();
+        }
+        $lock = $wpdb->prefix . 'wcdr_uses';
+        $wpdb->query((string) $wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, self::LOCK_SECONDS));
+        try {
+            return $change();
+        } finally {
+            $wpdb->query((string) $wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
         }
     }
 
