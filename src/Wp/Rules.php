@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace WooDiscountRules\Wp;
 
+use InvalidArgumentException;
 use WooDiscountRules\Rule;
 use WP_Post;
 
@@ -118,6 +119,9 @@ final class Rules
         } else {
             $id = $post->ID;
         }
+        if ($id < 1) {
+            throw new InvalidArgumentException('The rule could not be saved.');
+        }
         update_post_meta($id, self::DATA, wp_slash($rule->toJson()));
         if ($rule->externalId === null) {
             delete_post_meta($id, self::EXTERNAL);
@@ -129,13 +133,21 @@ final class Rules
         return $id;
     }
 
-    /** Creates or updates the rule mirrored with this external ID; returns its ID. Writes nothing when it is already so. */
+    /**
+     * Creates or updates the rule mirrored with this external ID; returns its ID. Writes nothing when it is already so.
+     *
+     * @api
+     */
     public static function upsert(string $externalId, Rule $rule): int
     {
         return self::save($rule, self::find($externalId));
     }
 
-    /** Trashes the rule mirrored with this external ID; returns whether there was one. */
+    /**
+     * Trashes the rule mirrored with this external ID; returns whether there was one.
+     *
+     * @api
+     */
     public static function remove(string $externalId): bool
     {
         $id = self::find($externalId);
@@ -151,13 +163,15 @@ final class Rules
     /**
      * Sets a customer's segments (rules can target them); returns whether anything changed.
      *
+     * @api
+     *
      * @param list<string> $segments
      */
     public static function setSegments(int $userId, array $segments): bool
     {
         $segments = array_values(array_unique($segments));
         sort($segments);
-        if (self::segments($userId) === $segments) {
+        if ($userId < 1 || self::segments($userId) === $segments) {
             return false;
         }
         if ($segments === []) {

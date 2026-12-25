@@ -254,7 +254,7 @@ final class Admin
 
     private static function row(string $label, string $field): void
     {
-        echo '<tr><th scope="row">' . esc_html($label) . '</th><td>' . $field . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fields are escaped where built
+        echo '<tr><th scope="row">' . esc_html($label) . '</th><td>' . $field . '</td></tr>'; // fields are escaped where built
     }
 
     /** @param array<string, string> $options */
