@@ -74,11 +74,11 @@ final class Cart
      */
     public static function lines(WC_Cart $cart): array
     {
-        self::$prices ??= new WeakMap();
+        self::$prices ??= self::none();
         $lines = [];
         foreach ($cart->get_cart() as $key => $item) {
             $product = is_array($item) ? $item['data'] ?? null : null;
-            if (!$product instanceof WC_Product) {
+            if (!is_array($item) || !$product instanceof WC_Product) {
                 continue;
             }
             // The shown price: catalog rules included. Once a line is priced here, Catalog leaves it alone.
@@ -251,13 +251,12 @@ final class Cart
      */
     private static function holds(WC_Order $order): array
     {
-        $raw = $order->get_meta(self::COUNTED);
-        if ($raw === '1') {
+        if ($order->get_meta(self::COUNTED) === '1') {
             return [self::rulesOf($order), Shopper::key($order->get_customer_id(), $order->get_billing_email())];
         }
-        $held = is_string($raw) ? json_decode($raw, true) : null;
-        $rules = is_array($held) && is_array($held['rules'] ?? null) ? $held['rules'] : [];
-        $customer = is_array($held) ? ($held['customer'] ?? null) : null;
+        $held = self::recorded($order, self::COUNTED);
+        $rules = is_array($held['rules'] ?? null) ? $held['rules'] : [];
+        $customer = $held['customer'] ?? null;
 
         return [array_values(array_filter($rules, is_string(...))), is_string($customer) ? $customer : null];
     }
@@ -265,10 +264,25 @@ final class Cart
     /** @return list<string> */
     private static function rulesOf(WC_Order $order): array
     {
-        $raw = $order->get_meta(self::APPLIED);
-        $applied = is_string($raw) ? json_decode($raw, true) : null;
+        return array_map(strval(...), array_keys(self::recorded($order, self::APPLIED)));
+    }
 
-        return is_array($applied) ? array_map(strval(...), array_keys($applied)) : [];
+    /** @return array<array-key, mixed> what the order says under a key; nothing when it is not there */
+    private static function recorded(WC_Order $order, string $key): array
+    {
+        $raw = $order->get_meta($key);
+        $recorded = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($recorded) ? $recorded : [];
+    }
+
+    /** @return WeakMap<WC_Product, array{float, float}> */
+    private static function none(): WeakMap
+    {
+        /** @var WeakMap<WC_Product, array{float, float}> $none */
+        $none = new WeakMap();
+
+        return $none;
     }
 
     private static function cart(): ?WC_Cart
