@@ -93,8 +93,11 @@ final class Lock
 
     private static function path(string $name): ?string
     {
-        $database = defined('FQDB') ? constant('FQDB') : null;
+        return defined('FQDB') ? self::beside(constant('FQDB'), $name) : null;
+    }
 
+    private static function beside(mixed $database, string $name): ?string
+    {
         return is_string($database) && is_file($database) ? $database . '-' . hash('sha256', $name) . '.lock' : null;
     }
 
