@@ -229,6 +229,7 @@ final class Rules
      *
      * @param list<string> $ruleIds
      * @return string|null the name of the rule that is used up; null when they were counted
+     * @throws Busy when others kept the counts for too long; nothing was counted
      */
     public static function take(array $ruleIds, ?string $customer): ?string
     {
@@ -253,7 +254,10 @@ final class Rules
         });
     }
 
-    /** @param list<string> $ruleIds */
+    /**
+     * @param list<string> $ruleIds
+     * @throws Busy when others kept the counts for too long; nothing was given back
+     */
     public static function giveBack(array $ruleIds, ?string $customer): void
     {
         if ($ruleIds === []) {
@@ -285,19 +289,19 @@ final class Rules
      * @template T
      * @param callable(): T $change
      * @return T
+     * @throws Busy
      */
     private static function locked(callable $change): mixed
     {
         global $wpdb;
-        if (!$wpdb instanceof wpdb) {
-            return $change();
+        $lock = ($wpdb instanceof wpdb ? $wpdb->prefix : '') . 'wcdr_uses';
+        if (!Lock::take($lock, self::LOCK_SECONDS)) {
+            throw new Busy('Other orders are using the discounts at this moment.');
         }
-        $lock = $wpdb->prefix . 'wcdr_uses';
-        $wpdb->query((string) $wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, self::LOCK_SECONDS));
         try {
             return $change();
         } finally {
-            $wpdb->query((string) $wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+            Lock::free($lock);
         }
     }
 

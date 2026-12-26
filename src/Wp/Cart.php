@@ -173,29 +173,40 @@ final class Cart
     /**
      * Before payment: the order takes a use of each rule in it, and gives back those of rules no longer in it.
      *
-     * @throws RouteException when a rule has none left for this customer
+     * @throws RouteException when a rule has none left for this customer, or the uses can't be counted at this moment
      */
     public static function counted(mixed $order): void
     {
         if (!$order instanceof WC_Order) {
             return;
         }
+        try {
+            self::count($order);
+        } catch (Busy) {
+            throw new RouteException('wcdr_busy', esc_html__('Many orders are being placed at this moment. Please try again.', self::DOMAIN), 409);
+        }
+    }
+
+    /** What the order holds is written on it after each change, so that it stays right when a later one is refused. */
+    private static function count(WC_Order $order): void
+    {
         [$held, $by] = self::holds($order);
         $rules = self::rulesOf($order);
         $customer = Shopper::key($order->get_customer_id(), $order->get_billing_email());
         if ($by !== $customer) {
             Rules::giveBack($held, $by);
             $held = [];
+            self::hold($order, $held, $customer);
         }
         $refused = Rules::take(array_values(array_diff($rules, $held)), $customer);
         if ($refused !== null) {
-            self::hold($order, $held, $by);
             throw new RouteException('wcdr_used_up', esc_html(sprintf(
                 /* translators: %s: name of the discount */
                 __('The discount "%s" can\'t be used any more. Please check your cart\'s new total and try again.', self::DOMAIN),
                 $refused,
             )), 409);
         }
+        self::hold($order, array_values(array_unique([...$held, ...$rules])), $customer);
         Rules::giveBack(array_values(array_diff($held, $rules)), $customer);
         self::hold($order, $rules, $customer);
     }
@@ -206,8 +217,12 @@ final class Cart
         $order = is_int($orderId) || is_string($orderId) ? wc_get_order((int) $orderId) : null;
         if ($order instanceof WC_Order) {
             [$held, $by] = self::holds($order);
-            Rules::giveBack($held, $by);
-            self::hold($order, [], $by);
+            try {
+                Rules::giveBack($held, $by);
+                self::hold($order, [], $by);
+            } catch (Busy) {
+                wc_get_logger()->error("The discounts' use counts were busy; order {$order->get_id()} still holds its uses.", ['source' => 'wp-woo-discount-rules']);
+            }
         }
     }
 

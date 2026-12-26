@@ -88,4 +88,20 @@ final class CartTest extends ShopTestCase
 
         self::assertSame(1, Rules::uses($rule));
     }
+
+    public static function use(int $rule): ?string
+    {
+        return Rules::take([(string) $rule], null);
+    }
+
+    public function testAtTheSameMomentNoMoreUsesAreTakenThanThereAre(): void
+    {
+        [, $rule] = self::lamp(limit: 2);
+        $answers = Together::run(6, [self::class, 'use'], [$rule]);
+
+        self::assertCount(2, array_keys($answers, null, true));
+        self::assertCount(4, array_keys($answers, 'Half price', true));
+        wp_cache_delete($rule, 'post_meta');
+        self::assertSame(2, Rules::uses($rule));
+    }
 }
