@@ -73,13 +73,21 @@ def lamp(shop: Shop) -> Visitor:
 def limited(shop: Shop) -> None:
     """Use a rule that works twice."""
     people = [lamp(shop) for _ in range(4)]
+    late = lamp(shop)
+    shop.check("a fifth visitor sees it too", passed=late.lines() == [("Lamp", 1, 5000)], found=late.lines())
     prices = [who.lines() for who in people]
     shop.check("everybody sees the discount", passed=prices == [[("Lamp", 1, 5000)]] * 4, found=prices)
     answers = together([who.pay for who in people])
     paid = [at(answer, "order_id") for status, answer in answers if status == 200]
     told = [answer for status, answer in answers if status != 200 and "First two lamps" in str(answer)]
     good = len(paid) == uses(shop, "few") == 2 and len(told) == 2
-    shop.check("only two of four orders at once get it", passed=good, found=(answers, uses(shop, "few")))
+    said = [(status, at(answer, "order_id") or at(answer, "message") or answer) for status, answer in answers]
+    shop.check("only two of four orders at once get it", passed=good, found=(uses(shop, "few"), said))
+    status, answer = late.pay()
+    passed = status == 409 and "First two lamps" in str(answer)
+    shop.check("who saw it and comes too late is told before paying more", passed=passed, found=(status, answer))
+    shop.check("and sees the new price", passed=late.lines() == [("Lamp", 1, 10000)], found=late.lines())
+    shop.check("at which they can order", passed=late.pay()[0] == 200)
     status, _ = next(who.pay() for who, (code, _) in zip(people, answers, strict=True) if code != 200)
     shop.check("who was refused can order at the full price", passed=status == 200, found=status)
     shop.check("and a new visitor sees that price", passed=lamp(shop).lines() == [("Lamp", 1, 10000)])
@@ -112,11 +120,14 @@ def once(shop: Shop) -> None:
     who.add(shop.id["rug"])
     shop.check("a guest is a stranger until the checkout", passed=who.lines() == [("Rug", 1, 2500)], found=who.lines())
     status, answer = who.pay()
-    # The block checkout sends the address while it is typed, so the price changes before the order is placed.
+    told = status == 409 and "Once each" in str(answer)
+    shop.check("which knows them by their address and tells them", passed=told, found=(status, answer))
+    shop.check("they see the full price", passed=who.lines() == [("Rug", 1, 5000)], found=who.lines())
+    status, answer = who.pay()
     number = at(answer, "order_id") or 0
     total = shop.php(f"echo (float) wc_get_order({number})->get_total();") if number else ""
     good = status == 200 and total == "50" and uses(shop, "once") == 1
-    shop.check("which knows them by their address and asks the full price", passed=good, found=(status, total))
+    shop.check("and pay that", passed=good, found=(status, total))
 
 
 def main() -> int:

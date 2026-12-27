@@ -37,7 +37,8 @@ all and per customer; a cap limits its discount per order.
 to the prices the earlier ones left; WooCommerce coupons apply last, to the discounted prices. A rule can stand
 aside while a coupon is applied. An exclusive rule that applies is the only one that does. Uses are counted
 before an order is paid, so a rule is never used more often than its limit, even by orders at the same moment; they
-are given back when the order is cancelled or fails.
+are given back when the order is cancelled or fails. When a discount in somebody's cart runs out before they order, they
+are told, and can order at the new price.
 
 Rules are edited under **Marketing → Discount rules** (a rule is live while published and switched on). Cart lines
 show their price before the rules struck through.

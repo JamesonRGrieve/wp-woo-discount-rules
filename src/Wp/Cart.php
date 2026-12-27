@@ -28,16 +28,20 @@ final class Cart
     private const DOMAIN = 'wp-woo-discount-rules';
     public const APPLIED = '_wcdr_applied';
     public const COUNTED = '_wcdr_counted';
+    private const SHOWN = 'wcdr_shown';
 
     /** @var WeakMap<WC_Product, array{float, float}>|null the price before the rules, and the price they set */
     private static ?WeakMap $prices = null;
     private static ?Result $result = null;
     /** @var array<string, float> */
     private static array $shipping = [];
+    /** The name of a discount that this visitor's cart still had when they last saw it, and that is used up now. */
+    private static ?string $lost = null;
 
     public static function register(): void
     {
         add_action('woocommerce_before_calculate_totals', self::apply(...), 30);
+        add_action('woocommerce_cart_emptied', self::forget(...));
         add_filter('woocommerce_package_rates', self::rates(...), 30, 2);
         add_filter('woocommerce_cart_item_price', self::itemPrice(...), 30, 2);
         add_action('woocommerce_checkout_create_order', self::stamp(...));
@@ -65,6 +69,38 @@ final class Cart
                 $product->set_price((string) $price);
             }
         }
+        self::compare(self::$result);
+    }
+
+    /** Compares the rules in the cart with those it had at the visitor's last request, which showed them the prices. */
+    private static function compare(Result $result): void
+    {
+        /** @var WC_Session|null $session */
+        $session = WC()->session;
+        if ($session === null) {
+            return;
+        }
+        $shown = self::text($session->get(self::SHOWN));
+        $now = implode(',', array_keys($result->rules));
+        foreach (array_diff(explode(',', $shown), explode(',', $now)) as $rule) {
+            self::$lost = Rules::usedUp($rule, Shopper::key()) ?? self::$lost;
+        }
+        if ($shown !== $now) {
+            $session->set(self::SHOWN, $now);
+        }
+    }
+
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
+    }
+
+    private static function forget(): void
+    {
+        /** @var WC_Session|null $session */
+        $session = WC()->session;
+        $session?->set(self::SHOWN, null);
+        self::$lost = null;
     }
 
     /**
@@ -171,7 +207,8 @@ final class Cart
     }
 
     /**
-     * Before payment: the order takes a use of each rule in it, and gives back those of rules no longer in it.
+     * Before payment: the order takes a use of each rule in it, and gives back those of rules no longer in it. Nobody pays
+     * more than they were shown without a word: when a discount ran out since, they are told, and can order again.
      *
      * @throws RouteException when a rule has none left for this customer, or the uses can't be counted at this moment
      */
@@ -179,6 +216,9 @@ final class Cart
     {
         if (!$order instanceof WC_Order) {
             return;
+        }
+        if (self::$lost !== null) {
+            throw self::ranOut(self::$lost);
         }
         try {
             self::count($order);
@@ -200,15 +240,23 @@ final class Cart
         }
         $refused = Rules::take(array_values(array_diff($rules, $held)), $customer);
         if ($refused !== null) {
-            throw new RouteException('wcdr_used_up', esc_html(sprintf(
-                /* translators: %s: name of the discount */
-                __('The discount "%s" can\'t be used any more. Please check your cart\'s new total and try again.', self::DOMAIN),
-                $refused,
-            )), 409);
+            throw self::ranOut($refused);
         }
         self::hold($order, array_values(array_unique([...$held, ...$rules])), $customer);
         Rules::giveBack(array_values(array_diff($held, $rules)), $customer);
         self::hold($order, $rules, $customer);
+    }
+
+    /** What to tell them. With that they know, and their next try is not stopped for it. */
+    private static function ranOut(string $name): RouteException
+    {
+        self::forget();
+
+        return new RouteException('wcdr_used_up', esc_html(sprintf(
+            /* translators: %s: name of the discount */
+            __('The discount "%s" can\'t be used any more. Please check your cart\'s new total and try again.', self::DOMAIN),
+            $name,
+        )), 409);
     }
 
     /** A cancelled or failed order gives its uses back (once). */

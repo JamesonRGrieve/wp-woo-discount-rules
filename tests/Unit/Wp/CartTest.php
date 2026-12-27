@@ -74,6 +74,34 @@ final class CartTest extends ShopTestCase
         self::assertInstanceOf(\WP_Error::class, $answer);
         self::assertStringContainsString('Half price', $answer->get_error_message());
         self::assertSame(1, Rules::uses($rule));
+        self::assertEquals(100, self::placed()->get_total(), 'who was told once is not stopped again');
+    }
+
+    public function testWhoSawADiscountThatRanOutIsToldBeforeTheyPayMore(): void
+    {
+        [$lamp, $rule] = self::lamp(limit: 1);
+        self::add($lamp);
+        self::assertSame([['Lamp', 1, 50.0]], self::lines());
+        Rules::take([(string) $rule], 'somebody@example.com');
+
+        $told = self::order();
+        self::assertIsString($told);
+        self::assertStringContainsString('Half price', $told);
+        self::assertSame([['Lamp', 1, 100.0]], self::lines());
+        self::assertEquals(100, self::placed()->get_total(), 'who knows the new price can order');
+        self::assertSame(1, Rules::uses($rule));
+    }
+
+    public function testWhoTakesTheDiscountedProductOutIsToldNothing(): void
+    {
+        [$lamp, $rule] = self::lamp(limit: 1);
+        self::add($lamp);
+        self::add(self::product('Pen', '10'));
+        self::assertSame([['Lamp', 1, 50.0], ['Pen', 1, 10.0]], self::lines());
+        self::cart()->remove_cart_item((string) array_key_first(self::cart()->get_cart()));
+
+        self::assertEquals(10, self::placed()->get_total());
+        self::assertSame(0, Rules::uses($rule));
     }
 
     public function testTheBlockCheckoutCountsToo(): void

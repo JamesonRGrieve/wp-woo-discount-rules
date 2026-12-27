@@ -224,6 +224,15 @@ final class Rules
         return $used;
     }
 
+    /** The rule's name when it has no use left, for anybody or for this customer; null when it has, or isn't live. */
+    public static function usedUp(string $ruleId, ?string $customer): ?string
+    {
+        $rule = self::live()[$ruleId] ?? null;
+        $mine = $customer === null ? 0 : (self::byCustomer((int) $ruleId)[$customer] ?? 0);
+
+        return $rule !== null && (self::uses((int) $ruleId) >= ($rule->usageLimit ?? PHP_INT_MAX) || $mine >= ($rule->customerLimit ?? PHP_INT_MAX)) ? $rule->name : null;
+    }
+
     /**
      * Counts a use of each rule by the customer: all of them, or none when one has reached its limit.
      *
@@ -239,11 +248,10 @@ final class Rules
 
         return self::locked(static function () use ($ruleIds, $customer): ?string {
             foreach ($ruleIds as $ruleId) {
-                $rule = self::live()[$ruleId] ?? null;
                 wp_cache_delete((int) $ruleId, 'post_meta');
-                $mine = $customer === null ? 0 : (self::byCustomer((int) $ruleId)[$customer] ?? 0);
-                if ($rule !== null && (self::uses((int) $ruleId) >= ($rule->usageLimit ?? PHP_INT_MAX) || $mine >= ($rule->customerLimit ?? PHP_INT_MAX))) {
-                    return $rule->name;
+                $name = self::usedUp($ruleId, $customer);
+                if ($name !== null) {
+                    return $name;
                 }
             }
             foreach ($ruleIds as $ruleId) {
