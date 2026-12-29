@@ -20,6 +20,12 @@ final class AdminTest extends ShopTestCase
     /** The rules saved here stay for the other tests, so they are for no product those sell. */
     private const NO_PRODUCT = 999_999;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \WC_Install::create_roles(); // the shop's own rights, which installing WordPress alone doesn't give the admin
+    }
+
     public function testTheFormIsReadAsItIsFilledIn(): void
     {
         $rule = Admin::fromForm([
