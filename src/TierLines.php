@@ -35,6 +35,6 @@ final class TierLines
     /** @param list<Tier> $tiers */
     public static function format(array $tiers): string
     {
-        return implode("\n", array_map(static fn(Tier $tier): string => $tier->min . ': ' . $tier->value, $tiers));
+        return implode("\n", array_map(static fn(Tier $tier): string => $tier->min . ': ' . (string) $tier->value, $tiers));
     }
 }

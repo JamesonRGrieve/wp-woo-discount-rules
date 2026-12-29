@@ -193,7 +193,11 @@ final readonly class Rule
             return null;
         }
 
-        return is_array($data) ? self::fromArray($data) : null;
+        if (!is_array($data)) {
+            return null;
+        }
+
+        return self::fromArray($data);
     }
 
     /** @param array<mixed> $data */
@@ -205,14 +209,11 @@ final readonly class Rule
             return null;
         }
         $tiers = [];
-        $rawTiers = $data['tiers'] ?? null;
-        foreach (is_array($rawTiers) ? $rawTiers : [] as $tier) {
-            $min = is_array($tier) ? $tier['min'] ?? null : null;
-            $value = is_array($tier) ? $tier['value'] ?? null : null;
-            if (!is_int($min) || !(is_int($value) || is_float($value))) {
+        foreach (array_map(self::tier(...), Read::array($data['tiers'] ?? null)) as [$min, $value]) {
+            if ($min === null || $value === null) {
                 return null;
             }
-            $tiers[] = [$min, (float) $value];
+            $tiers[] = [$min, $value];
         }
         try {
             return new self(
@@ -253,28 +254,32 @@ final readonly class Rule
         }
     }
 
+    /** @return array{int|null, float|null} a tier's quantity and value */
+    private static function tier(mixed $tier): array
+    {
+        $data = Read::array($tier);
+
+        return [Read::whole($data['min'] ?? null), Read::float($data['value'] ?? null)];
+    }
+
     /** @param array<mixed> $data */
     private static function string(array $data, string $key): ?string
     {
-        $value = $data[$key] ?? null;
+        $value = Read::string($data[$key] ?? null);
 
-        return is_string($value) && $value !== '' ? $value : null;
+        return $value === '' ? null : $value;
     }
 
     /** @param array<mixed> $data */
     private static function int(array $data, string $key): ?int
     {
-        $value = $data[$key] ?? null;
-
-        return is_int($value) ? $value : null;
+        return Read::whole($data[$key] ?? null);
     }
 
     /** @param array<mixed> $data */
     private static function float(array $data, string $key): ?float
     {
-        $value = $data[$key] ?? null;
-
-        return is_int($value) || is_float($value) ? (float) $value : null;
+        return Read::float($data[$key] ?? null);
     }
 
     /** @param array<mixed> $data */
@@ -291,9 +296,7 @@ final readonly class Rule
      */
     private static function ints(array $data, string $key): array
     {
-        $value = $data[$key] ?? null;
-
-        return is_array($value) ? array_values(array_filter($value, is_int(...))) : [];
+        return array_values(Read::ints($data[$key] ?? null));
     }
 
     /**
@@ -302,8 +305,6 @@ final readonly class Rule
      */
     private static function strings(array $data, string $key): array
     {
-        $value = $data[$key] ?? null;
-
-        return is_array($value) ? array_values(array_filter($value, is_string(...))) : [];
+        return array_values(Read::strings($data[$key] ?? null));
     }
 }

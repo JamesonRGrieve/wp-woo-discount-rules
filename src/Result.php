@@ -26,6 +26,6 @@ final readonly class Result
     /** The line's unit price after the rules. */
     public function price(Line $line): float
     {
-        return $line->quantity > 0 ? max(0.0, $line->price - ($this->lines[$line->key] ?? 0.0) / $line->quantity) : $line->price;
+        return $line->quantity > 0 ? max(0.0, $line->price - ($this->lines[$line->key] ?? 0.0) / (float) $line->quantity) : $line->price;
     }
 }

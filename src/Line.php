@@ -26,6 +26,6 @@ final readonly class Line
 
     public function total(): float
     {
-        return $this->price * $this->quantity;
+        return $this->price * (float) $this->quantity;
     }
 }

@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace WooDiscountRules\Wp;
 
+use WooDiscountRules\Read;
+
 /**
  * Products that are the same goods under another ID: a product's translations, each a product of its own. A rule
  * for one is a rule for all.
@@ -41,6 +43,6 @@ final class Same
      */
     private static function ids(mixed $answer, array $own): array
     {
-        return array_values(array_unique([...$own, ...array_filter(is_array($answer) ? $answer : [], is_int(...))]));
+        return array_values(array_unique([...$own, ...array_values(Read::ints($answer))]));
     }
 }

@@ -10,6 +10,7 @@ use WC_Product;
 use WooDiscountRules\Context;
 use WooDiscountRules\Effect;
 use WooDiscountRules\Engine;
+use WooDiscountRules\Read;
 use WooDiscountRules\Rule;
 
 /**
@@ -75,8 +76,8 @@ final class Catalog
         $hash = is_array($hash) ? $hash : [];
         if (self::rules() !== []) {
             $context = self::context();
-            $version = get_option(Rules::VERSION, '');
-            $hash[] = 'wcdr:' . (is_scalar($version) ? (string) $version : '') . ':' . implode(',', $context->roles) . ':' . implode(',', $context->segments) . ':' . $context->customerId;
+            $version = Read::scalar(get_option(Rules::VERSION, '')) ?? '';
+            $hash[] = 'wcdr:' . $version . ':' . implode(',', $context->roles) . ':' . implode(',', $context->segments) . ':' . $context->customerId;
         }
 
         return $hash;

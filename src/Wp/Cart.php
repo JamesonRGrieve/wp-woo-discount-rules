@@ -16,6 +16,7 @@ use WC_Shipping_Zones;
 use WeakMap;
 use WooDiscountRules\Engine;
 use WooDiscountRules\Line;
+use WooDiscountRules\Read;
 use WooDiscountRules\Result;
 
 /**
@@ -60,10 +61,11 @@ final class Cart
         }
         $lines = self::lines($cart);
         self::$result = Engine::cart(Rules::live(), array_values($lines), Shopper::context($cart));
-        foreach ($cart->get_cart() as $key => $item) {
-            $product = is_array($item) ? $item['data'] ?? null : null;
+        $sold = static fn(mixed $value): ?WC_Product => $value instanceof WC_Product ? $value : null;
+        foreach (Read::rows($cart->get_cart()) as $key => $item) {
+            $product = $sold($item['data'] ?? null);
             $line = $lines[(string) $key] ?? null;
-            if ($product instanceof WC_Product && $line !== null && self::$prices !== null) {
+            if ($product !== null && $line !== null && self::$prices !== null) {
                 $price = self::$result->price($line);
                 self::$prices[$product] = [$line->price, $price];
                 $product->set_price((string) $price);
@@ -119,9 +121,9 @@ final class Cart
             }
             // The shown price: catalog rules included. Once a line is priced here, Catalog leaves it alone.
             $now = (float) $product->get_price();
-            [$before, $set] = self::$prices[$product] ?? [$now, null];
+            $priced = self::$prices[$product] ?? null;
             // Another plugin (product options) may have reset the price since: then the current price is the base.
-            $base = $set !== null && abs($set - $now) < 0.000001 ? $before : $now;
+            $base = $priced !== null && abs($priced[1] - $now) < 0.000001 ? $priced[0] : $now;
             $parent = $product->get_parent_id();
             $lines[(string) $key] = new Line(
                 (string) $key,
@@ -286,8 +288,8 @@ final class Cart
         $held = [];
         // The classic checkout's order, and the block checkout's.
         foreach (['order_awaiting_payment', 'store_api_draft_order'] as $key) {
-            $id = $session?->get($key);
-            $order = is_numeric($id) && (int) $id > 0 ? wc_get_order((int) $id) : null;
+            $id = Read::int($session?->get($key));
+            $order = $id > 0 ? wc_get_order($id) : null;
             if ($order instanceof WC_Order && $order->has_status(['pending', 'failed', 'checkout-draft'])) {
                 $held = [...$held, ...self::holds($order)[0]];
             }
@@ -318,10 +320,8 @@ final class Cart
             return [self::rulesOf($order), Shopper::key($order->get_customer_id(), $order->get_billing_email())];
         }
         $held = self::recorded($order, self::COUNTED);
-        $rules = is_array($held['rules'] ?? null) ? $held['rules'] : [];
-        $customer = $held['customer'] ?? null;
 
-        return [array_values(array_filter($rules, is_string(...))), is_string($customer) ? $customer : null];
+        return [array_values(Read::strings($held['rules'] ?? null)), Read::string($held['customer'] ?? null)];
     }
 
     /** @return list<string> */
@@ -333,10 +333,7 @@ final class Cart
     /** @return array<array-key, mixed> what the order says under a key; nothing when it is not there */
     private static function recorded(WC_Order $order, string $key): array
     {
-        $raw = $order->get_meta($key);
-        $recorded = is_string($raw) ? json_decode($raw, true) : null;
-
-        return is_array($recorded) ? $recorded : [];
+        return Read::array(json_decode(Read::string($order->get_meta($key)) ?? '', true));
     }
 
     /** @return WeakMap<WC_Product, array{float, float}> */

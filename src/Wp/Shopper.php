@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use WC_Cart;
 use WC_Customer;
 use WooDiscountRules\Context;
+use WooDiscountRules\Read;
 
 /** The engine's Context for the current visitor: who they are, their coupons, and how often they used each rule. */
 final class Shopper
@@ -26,7 +27,7 @@ final class Shopper
             $userId,
             array_values(array_filter($user->roles, is_string(...))),
             Rules::segments($userId),
-            $cart === null ? [] : array_values(array_filter($cart->get_applied_coupons(), is_string(...))),
+            array_values(Read::strings($cart?->get_applied_coupons())),
             self::without(Rules::used(), $held),
             self::without(Rules::usedBy($customer), $held),
             wc_get_price_decimals(),

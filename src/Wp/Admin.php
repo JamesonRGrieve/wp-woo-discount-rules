@@ -13,6 +13,7 @@ use WC_Shipping_Zones;
 use WooDiscountRules\Adjustment;
 use WooDiscountRules\CouponPolicy;
 use WooDiscountRules\Effect;
+use WooDiscountRules\Read;
 use WooDiscountRules\Rule;
 use WooDiscountRules\TierLines;
 use WP_Post;
@@ -134,7 +135,7 @@ final class Admin
             || wp_verify_nonce(sanitize_key($_POST['_wcdr_nonce']), self::NONCE) === false || !current_user_can('edit_post', $id)) {
             return;
         }
-        $form = is_array($_POST['wcdr'] ?? null) ? wp_unslash($_POST['wcdr']) : [];
+        $form = Read::array(wp_unslash($_POST['wcdr'] ?? []));
         $current = Rules::get($id);
         try {
             $rule = self::fromForm($form, $post->post_title, $current?->externalId);
@@ -149,8 +150,8 @@ final class Admin
 
     public static function notice(): void
     {
-        $error = get_transient(self::ERROR . get_current_user_id());
-        if (is_string($error)) {
+        $error = Read::string(get_transient(self::ERROR . get_current_user_id()));
+        if ($error !== null) {
             delete_transient(self::ERROR . get_current_user_id());
             /* translators: %s: why the rule was refused */
             echo '<div class="notice notice-error"><p>' . esc_html(sprintf(__('The rule was not saved: %s', self::DOMAIN), $error)) . '</p></div>';
@@ -162,19 +163,19 @@ final class Admin
      */
     public static function fromForm(array $form, string $name, ?string $externalId): Rule
     {
-        $string = static fn(string $key): string => is_string($form[$key] ?? null) ? sanitize_text_field($form[$key]) : '';
+        $string = static fn(string $key): string => sanitize_text_field(Read::string($form[$key] ?? null) ?? '');
         $number = static fn(string $key): ?float => is_numeric($form[$key] ?? null) ? (float) $form[$key] : null;
         $int = static fn(string $key): ?int => is_numeric($form[$key] ?? null) ? (int) $form[$key] : null;
-        $ints = static fn(string $key): array => is_array($form[$key] ?? null) ? array_values(array_filter(array_map(static fn(mixed $v): int => is_numeric($v) ? (int) $v : 0, $form[$key]), static fn(int $v): bool => $v > 0)) : [];
-        $strings = static fn(string $key): array => is_array($form[$key] ?? null) ? array_values(array_filter(array_map(static fn(mixed $v): string => is_string($v) ? sanitize_text_field($v) : '', $form[$key]), static fn(string $v): bool => $v !== '')) : [];
+        $ints = static fn(string $key): array => array_values(array_filter(array_map(Read::int(...), Read::array($form[$key] ?? null)), static fn(int $v): bool => $v > 0));
+        $strings = static fn(string $key): array => array_values(array_filter(array_map(sanitize_text_field(...), Read::strings($form[$key] ?? null)), static fn(string $v): bool => $v !== ''));
         $date = static function (string $key) use ($string): ?DateTimeImmutable {
             $value = $string($key);
 
             return $value === '' ? null : new DateTimeImmutable($value, wp_timezone());
         };
         $code = $string('code');
-        $tiers = is_string($form['tiers'] ?? null) ? TierLines::parse(sanitize_textarea_field($form['tiers'])) : [];
-        $zones = is_array($form['zones'] ?? null) ? array_values(array_map(static fn(mixed $v): int => is_numeric($v) ? (int) $v : -1, $form['zones'])) : [];
+        $tiers = TierLines::parse(sanitize_textarea_field(Read::string($form['tiers'] ?? null) ?? ''));
+        $zones = array_values(array_map(static fn(mixed $v): int => is_numeric($v) ? (int) $v : -1, Read::array($form['zones'] ?? null)));
 
         return new Rule(
             trim($name) === '' ? __('Untitled rule', self::DOMAIN) : $name,
@@ -213,17 +214,18 @@ final class Admin
 
     private static function summary(Rule $rule): string
     {
-        $value = $rule->adjustment === Adjustment::Percent ? $rule->value . '%' : html_entity_decode(wp_strip_all_tags(wc_price($rule->value)));
+        $value = $rule->adjustment === Adjustment::Percent ? (string) $rule->value . '%' : html_entity_decode(wp_strip_all_tags(wc_price($rule->value)));
 
         return self::effects()[$rule->effect->value] . ($rule->tiers === [] ? ': ' . $value : '') . ($rule->enabled ? '' : ' (' . __('off', self::DOMAIN) . ')');
     }
 
     private static function dates(Rule $rule): string
     {
-        $option = get_option('date_format', 'Y-m-d');
-        $format = is_string($option) && $option !== '' ? $option : 'Y-m-d';
-        $from = $rule->from === null ? '' : wp_date($format, $rule->from->getTimestamp());
-        $until = $rule->until === null ? '' : wp_date($format, $rule->until->getTimestamp());
+        $option = Read::string(get_option('date_format', 'Y-m-d')) ?? '';
+        $format = $option !== '' ? $option : 'Y-m-d';
+        $shown = static fn(?DateTimeImmutable $at): string => $at === null ? '' : (string) wp_date($format, $at->getTimestamp());
+        $from = $shown($rule->from);
+        $until = $shown($rule->until);
 
         return $from === '' && $until === '' ? __('Always', self::DOMAIN) : trim($from . ' – ' . $until, ' –');
     }
@@ -257,7 +259,7 @@ final class Admin
         echo '<tr><th scope="row">' . esc_html($label) . '</th><td>' . $field . '</td></tr>'; // fields are escaped where built
     }
 
-    /** @param array<string, string> $options */
+    /** @param array<array-key, string> $options */
     private static function select(string $name, array $options, string $current): string
     {
         $html = '<select name="wcdr[' . esc_attr($name) . ']">';
@@ -335,7 +337,7 @@ final class Admin
     {
         $options = [];
         foreach (wp_roles()->get_names() as $role => $label) {
-            $options[(string) $role] = translate_user_role((string) $label);
+            $options[(string) $role] = translate_user_role($label);
         }
 
         return self::multi('roles', $options, $chosen, __('Roles', self::DOMAIN));
@@ -370,9 +372,11 @@ final class Admin
     private static function zones(array $chosen): string
     {
         $options = ['0' => __('Locations not covered by your other zones', self::DOMAIN)];
-        foreach (WC_Shipping_Zones::get_zones() as $zone) {
-            if (is_array($zone) && is_numeric($zone['id'] ?? null) && is_string($zone['zone_name'] ?? null)) {
-                $options[(string) $zone['id']] = $zone['zone_name'];
+        foreach (Read::rows(WC_Shipping_Zones::get_zones()) as $zone) {
+            $name = Read::string($zone['zone_name'] ?? null);
+            $id = Read::scalar($zone['id'] ?? null);
+            if ($name !== null && is_numeric($id)) {
+                $options[(int) $id] = $name;
             }
         }
 

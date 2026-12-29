@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Psalm measures inferred-type coverage only (tools/ratchet.py psalm_type_coverage); PHPStan owns the errors. -->
+<!-- Psalm's errors and its inferred-type coverage are both ratcheted (tools/ratchet.py). -->
 <psalm errorLevel="1" resolveFromConfigFile="true" findUnusedCode="false" findUnusedBaselineEntry="false"
        phpVersion="8.3"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="https://getpsalm.org/schema/config"
@@ -15,5 +15,6 @@
         <file name="vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php"/>
         <file name="vendor/php-stubs/woocommerce-stubs/woocommerce-packages-stubs.php"/>
         <file name="vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php"/>
+        <file name="stubs/psalm/wordpress.php"/>
     </stubs>
 </psalm>

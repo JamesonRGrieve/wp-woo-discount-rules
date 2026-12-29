@@ -158,12 +158,12 @@ final class Engine
         if ($matching === [] || !self::qualifies($rule, $matching, $totals)) {
             return [];
         }
-        $unit = static fn(Line $line): float => $totals[$line->key] / $line->quantity;
+        $unit = static fn(Line $line): float => $totals[$line->key] / (float) $line->quantity;
         $discounts = [];
         switch ($rule->effect) {
             case Effect::Product:
                 foreach ($matching as $line) {
-                    $discounts[$line->key] = ($unit($line) - $rule->adjustment->apply($unit($line), $rule->value)) * $line->quantity;
+                    $discounts[$line->key] = ($unit($line) - $rule->adjustment->apply($unit($line), $rule->value)) * (float) $line->quantity;
                 }
                 break;
             case Effect::Order:
@@ -176,7 +176,7 @@ final class Engine
             case Effect::Bulk:
                 $value = $rule->tierValue(array_sum(array_map(static fn(Line $line): int => $line->quantity, $matching)));
                 foreach ($value === null ? [] : $matching as $line) {
-                    $discounts[$line->key] = ($unit($line) - $rule->adjustment->apply($unit($line), (float) $value)) * $line->quantity;
+                    $discounts[$line->key] = ($unit($line) - $rule->adjustment->apply($unit($line), (float) $value)) * (float) $line->quantity;
                 }
                 break;
             case Effect::Tiered:

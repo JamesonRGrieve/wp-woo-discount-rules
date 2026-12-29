@@ -60,7 +60,7 @@ final class Lock
         if ($path === null) {
             return false;
         }
-        $until = microtime(true) + $seconds;
+        $until = microtime(true) + (float) $seconds;
         do {
             $file = fopen($path, 'c');
             if ($file === false) {

@@ -20,7 +20,7 @@ enum Adjustment: string
     public function apply(float $price, float $value): float
     {
         $new = match ($this) {
-            self::Percent => $price * (1 - min(100.0, $value) / 100),
+            self::Percent => $price * (1.0 - min(100.0, $value) / 100.0),
             self::AmountOff => $price - $value,
             self::FixedPrice => $value,
         };

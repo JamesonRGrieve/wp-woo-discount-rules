@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace WooDiscountRules\Wp;
 
 use InvalidArgumentException;
+use WooDiscountRules\Read;
 use WooDiscountRules\Rule;
 use WP_Post;
 use wpdb;
@@ -189,9 +190,7 @@ final class Rules
     /** @return list<string> */
     public static function segments(int $userId): array
     {
-        $segments = $userId > 0 ? get_user_meta($userId, self::SEGMENTS, true) : [];
-
-        return is_array($segments) ? array_values(array_filter($segments, is_string(...))) : [];
+        return $userId > 0 ? array_values(Read::strings(get_user_meta($userId, self::SEGMENTS, true))) : [];
     }
 
     /**
@@ -216,8 +215,11 @@ final class Rules
      */
     public static function usedBy(?string $customer): array
     {
+        if ($customer === null) {
+            return [];
+        }
         $used = [];
-        foreach ($customer === null ? [] : array_keys(self::live()) as $id) {
+        foreach (array_keys(self::live()) as $id) {
             $used[(string) $id] = self::byCustomer((int) $id)[$customer] ?? 0;
         }
 
@@ -323,18 +325,13 @@ final class Rules
     /** How many orders used the rule. */
     public static function uses(int $id): int
     {
-        $uses = get_post_meta($id, self::USED, true);
-
-        return is_numeric($uses) ? (int) $uses : 0;
+        return Read::int(get_post_meta($id, self::USED, true));
     }
 
     /** @return array<array-key, int> */
     private static function byCustomer(int $id): array
     {
-        $raw = get_post_meta($id, self::USED_BY, true);
-        $by = is_string($raw) ? json_decode($raw, true) : null;
-
-        return is_array($by) ? array_filter($by, is_int(...)) : [];
+        return Read::ints(json_decode(Read::string(get_post_meta($id, self::USED_BY, true)) ?? '', true));
     }
 
     /**
