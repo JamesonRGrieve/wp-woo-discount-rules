@@ -15,8 +15,8 @@ use WooDiscountRules\Rule;
 
 /**
  * Catalog price rules: the product's price is lowered wherever it is shown or sold, as a sale price (the regular
- * price struck through). Variable products' cached price ranges are keyed by the rules and the customer's roles
- * and segments, so each customer sees their own.
+ * price struck through). Variable products' cached price ranges are keyed by the rules that apply now and by the
+ * customer's roles and segments, so each customer sees their own, and a rule's start or end is seen at once.
  */
 final class Catalog
 {
@@ -74,10 +74,12 @@ final class Catalog
     public static function hash(mixed $hash): array
     {
         $hash = is_array($hash) ? $hash : [];
-        if (self::rules() !== []) {
+        $rules = self::rules();
+        if ($rules !== []) {
             $context = self::context();
+            $now = array_keys(array_filter($rules, static fn(Rule $rule, string|int $key): bool => Engine::eligible($rule, $context, (string) $key), ARRAY_FILTER_USE_BOTH));
             $version = Read::scalar(get_option(Rules::VERSION, '')) ?? '';
-            $hash[] = 'wcdr:' . $version . ':' . implode(',', $context->roles) . ':' . implode(',', $context->segments) . ':' . $context->customerId;
+            $hash[] = 'wcdr:' . $version . ':' . implode(',', $now) . ':' . implode(',', $context->roles) . ':' . implode(',', $context->segments) . ':' . $context->customerId;
         }
 
         return $hash;

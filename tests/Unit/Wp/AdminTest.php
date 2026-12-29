@@ -12,6 +12,7 @@ use WooDiscountRules\CouponPolicy;
 use WooDiscountRules\Effect;
 use WooDiscountRules\Rule;
 use WooDiscountRules\Tier;
+use WooDiscountRules\WeekTime;
 use WooDiscountRules\Wp\Admin;
 use WooDiscountRules\Wp\Rules;
 
@@ -33,6 +34,7 @@ final class AdminTest extends ShopTestCase
             'effect' => 'bulk', 'adjustment' => 'percent', 'value' => '7.5', 'enabled' => '1', 'priority' => '3', 'coupons' => 'x',
             'code' => ' SPRING ', 'from' => '2027-03-01T09:00', 'products' => ['12', '0', 'x'], 'tiers' => "5: 10\n\n10: 20",
             'roles' => ['customer', '', 7], 'segments' => 'vip, , trade', 'zones' => ['0', '4', 'x'], 'cap' => '', 'usage_limit' => '9',
+            'min_order' => '40.50', 'times' => "fri 17:00-19:00\r\n\r\nsat 22:00-02:00",
         ], 'By the box', 'store:1');
 
         self::assertEquals(new Rule(
@@ -51,6 +53,8 @@ final class AdminTest extends ShopTestCase
             zones: [0, 4],
             usageLimit: 9,
             externalId: 'store:1',
+            minOrder: 40.5,
+            times: [new WeekTime(5, 1020, 120), new WeekTime(6, 1320, 240)],
         ), $rule);
     }
 
@@ -77,12 +81,14 @@ final class AdminTest extends ShopTestCase
     public function testTheListSaysWhatARuleDoesAndWhen(): void
     {
         update_option('date_format', 'Y-m-d');
-        $dated = Rules::save(new Rule('Dated', Effect::Order, Adjustment::Percent, 15, products: [self::NO_PRODUCT], from: new DateTimeImmutable('2027-03-01T12:00:00Z'), until: new DateTimeImmutable('2027-04-01T12:00:00Z'), usageLimit: 8));
+        $dated = Rules::save(new Rule('Dated', Effect::Order, Adjustment::Percent, 15, products: [self::NO_PRODUCT], from: new DateTimeImmutable('2027-03-01T12:00:00Z'), until: new DateTimeImmutable('2027-04-01T12:00:00Z'), usageLimit: 8, times: [WeekTime::parse('fri 17:00-19:00')]));
+        $weekly = Rules::save(new Rule('Weekly', Effect::Product, value: 5, products: [self::NO_PRODUCT], times: [WeekTime::parse('fri 17:00-19:00')]));
         $always = Rules::save(new Rule('Always', Effect::Product, Adjustment::AmountOff, 5, products: [self::NO_PRODUCT]));
         $shown = static fn(string $column, int $id): string => self::printed(static fn() => Admin::column($column, $id));
 
         self::assertSame('Order subtotal: 15%', $shown('wcdr_discount', $dated));
-        self::assertSame('2027-03-01 – 2027-04-01', $shown('wcdr_dates', $dated));
+        self::assertSame('2027-03-01 – 2027-04-01, fri 17:00-19:00', $shown('wcdr_dates', $dated));
+        self::assertSame('fri 17:00-19:00', $shown('wcdr_dates', $weekly));
         self::assertSame('0 / 8', $shown('wcdr_used', $dated));
         self::assertSame('Always', $shown('wcdr_dates', $always));
         self::assertStringContainsString('5.00', $shown('wcdr_discount', $always));

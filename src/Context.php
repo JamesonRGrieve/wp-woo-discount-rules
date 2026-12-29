@@ -15,6 +15,7 @@ final readonly class Context
     public array $coupons;
 
     /**
+     * @param DateTimeImmutable $now in the shop's time zone, whose clock a rule's times of the week go by
      * @param list<string> $roles
      * @param list<string> $segments
      * @param list<string> $coupons codes on the cart

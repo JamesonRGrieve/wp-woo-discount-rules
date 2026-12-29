@@ -16,6 +16,7 @@ use WooDiscountRules\Effect;
 use WooDiscountRules\Read;
 use WooDiscountRules\Rule;
 use WooDiscountRules\TierLines;
+use WooDiscountRules\WeekTime;
 use WP_Post;
 
 /**
@@ -100,6 +101,8 @@ final class Admin
             . ' ' . self::check('exclusive', $rule->exclusive, __('Exclusive', self::DOMAIN))
             . ' <label>' . esc_html__('Priority', self::DOMAIN) . ' ' . self::number('priority', $rule->priority, '1') . '</label>');
         self::row(__('Dates', self::DOMAIN), '<label>' . esc_html__('From', self::DOMAIN) . ' ' . self::date('from', $rule->from) . '</label> <label>' . esc_html__('Until', self::DOMAIN) . ' ' . self::date('until', $rule->until) . '</label>');
+        self::row(__('Times of the week', self::DOMAIN), '<textarea name="wcdr[times]" rows="3" cols="30" class="code">' . esc_textarea(implode("\n", array_map(static fn(WeekTime $time): string => $time->format(), $rule->times))) . '</textarea>'
+            . '<p class="description">' . esc_html__('Only then, by the shop\'s clock: one a line, e.g. "fri 17:00-19:00". Days are mon, tue, wed, thu, fri, sat, sun. Empty: always.', self::DOMAIN) . '</p>');
         self::row(__('Coupons', self::DOMAIN), self::select('coupons', [
             CouponPolicy::Combine->value => __('Applies alongside coupons', self::DOMAIN),
             CouponPolicy::NotWithCoupons->value => __('Not while a coupon is applied', self::DOMAIN),
@@ -109,7 +112,8 @@ final class Admin
         self::row(__('Categories', self::DOMAIN), self::categories('categories', $rule->categories)
             . '<p class="description">' . esc_html__('No products and no categories: every item.', self::DOMAIN) . '</p>');
         self::row(__('Never these products', self::DOMAIN), self::products('exclude_products', $rule->excludeProducts));
-        self::row(__('Minimums', self::DOMAIN), '<label>' . esc_html__('Quantity', self::DOMAIN) . ' ' . self::number('min_quantity', $rule->minQuantity, '1') . '</label> <label>' . esc_html__('Subtotal', self::DOMAIN) . ' ' . self::number('min_subtotal', $rule->minSubtotal, '0.01') . '</label>');
+        self::row(__('Minimums', self::DOMAIN), '<label>' . esc_html__('Quantity', self::DOMAIN) . ' ' . self::number('min_quantity', $rule->minQuantity, '1') . '</label> <label>' . esc_html__('Subtotal', self::DOMAIN) . ' ' . self::number('min_subtotal', $rule->minSubtotal, '0.01') . '</label> <label>' . esc_html__('Whole order', self::DOMAIN) . ' ' . self::number('min_order', $rule->minOrder, '0.01') . '</label>'
+            . '<p class="description">' . esc_html__('Quantity and subtotal count the targeted items. The whole order counts everything in the cart, before discounts.', self::DOMAIN) . '</p>');
         self::row(__('Buy X get Y', self::DOMAIN), '<label>' . esc_html__('Buy', self::DOMAIN) . ' ' . self::number('buy', $rule->buy, '1') . '</label> <label>' . esc_html__('Get', self::DOMAIN) . ' ' . self::number('get', $rule->get, '1') . '</label> <label>' . esc_html__('At most, per order', self::DOMAIN) . ' ' . self::number('max_applications', $rule->maxApplications, '1') . '</label>'
             . '<p class="description">' . esc_html__('The units got are the cheapest. Leave the items got empty to get from the targeted items.', self::DOMAIN) . '</p>'
             . self::products('get_products', $rule->getProducts) . ' ' . self::categories('get_categories', $rule->getCategories));
@@ -209,6 +213,8 @@ final class Admin
             $int('usage_limit'),
             $int('customer_limit'),
             $externalId,
+            $number('min_order') ?? 0.0,
+            WeekTime::parseLines(sanitize_textarea_field(Read::string($form['times'] ?? null) ?? '')),
         );
     }
 
@@ -227,7 +233,13 @@ final class Admin
         $from = $shown($rule->from);
         $until = $shown($rule->until);
 
-        return $from === '' && $until === '' ? __('Always', self::DOMAIN) : trim($from . ' – ' . $until, ' –');
+        $times = implode(', ', array_map(static fn(WeekTime $time): string => $time->format(), $rule->times));
+        $dates = trim($from . ' – ' . $until, ' –');
+        if ($times !== '') {
+            return $dates === '' ? $times : $dates . ', ' . $times;
+        }
+
+        return $dates === '' ? __('Always', self::DOMAIN) : $dates;
     }
 
     /** @return array<string, string> */

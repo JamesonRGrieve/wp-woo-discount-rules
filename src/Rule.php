@@ -36,6 +36,9 @@ final readonly class Rule
      * @param list<string> $segments any of these customer segments (see Wp\Rules::setSegments)
      * @param list<string> $methods Shipping: method IDs (`flat_rate`) or rate IDs (`flat_rate:3`); empty for all
      * @param list<int> $zones Shipping: zone IDs (0 is "Locations not covered"); empty for all
+     * @param float $minSubtotal what the targeted items come to at least, at the prices earlier rules left
+     * @param float $minOrder what the whole cart comes to at least, before cart rules and coupons
+     * @param list<WeekTime> $times only in these times of the week, by the shop's clock; empty for always
      */
     public function __construct(
         public string $name,
@@ -69,6 +72,8 @@ final readonly class Rule
         public ?int $usageLimit = null,
         public ?int $customerLimit = null,
         public ?string $externalId = null,
+        public float $minOrder = 0.0,
+        public array $times = [],
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('A rule needs a name.');
@@ -111,8 +116,11 @@ final readonly class Rule
                 throw new InvalidArgumentException("{$field} is out of range: {$number}.");
             }
         }
-        if ($minSubtotal < 0 || ($cap !== null && $cap <= 0)) {
-            throw new InvalidArgumentException('A minimum subtotal is 0 or more, and a cap more than 0.');
+        if ($effect === Effect::Catalog && $minOrder > 0) {
+            throw new InvalidArgumentException('A catalog price rule applies before there is an order, so it has no minimum for one.');
+        }
+        if ($minSubtotal < 0 || $minOrder < 0 || ($cap !== null && $cap <= 0)) {
+            throw new InvalidArgumentException('A minimum subtotal or order is 0 or more, and a cap more than 0.');
         }
         if ($externalId === '') {
             throw new InvalidArgumentException('An external ID is null or not empty.');
@@ -171,6 +179,8 @@ final readonly class Rule
             'usage_limit' => $this->usageLimit,
             'customer_limit' => $this->customerLimit,
             'external_id' => $this->externalId,
+            'min_order' => $this->minOrder,
+            'times' => $strings(...array_map(static fn(WeekTime $time): string => $time->format(), $this->times)),
         ];
     }
 
@@ -248,6 +258,8 @@ final readonly class Rule
                 self::int($data, 'usage_limit'),
                 self::int($data, 'customer_limit'),
                 self::string($data, 'external_id'),
+                self::float($data, 'min_order') ?? 0.0,
+                array_map(WeekTime::parse(...), self::strings($data, 'times')),
             );
         } catch (Exception) {
             return null;

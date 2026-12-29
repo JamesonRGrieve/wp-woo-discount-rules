@@ -14,6 +14,8 @@ namespace WooDiscountRules;
  */
 final class Engine
 {
+    private const PRECISION = 6;
+
     /**
      * Rules that discount lines, applied to the cart.
      *
@@ -22,7 +24,7 @@ final class Engine
      */
     public static function cart(array $rules, array $lines, Context $context): Result
     {
-        $candidates = array_filter(self::sorted($rules), static fn(Rule $rule, string|int $key): bool => $rule->effect->onLines() && self::eligible($rule, $context, (string) $key), ARRAY_FILTER_USE_BOTH);
+        $candidates = array_filter(self::sorted($rules), static fn(Rule $rule, string|int $key): bool => $rule->effect->onLines() && self::eligible($rule, $context, (string) $key) && self::enoughOrdered($rule, $lines), ARRAY_FILTER_USE_BOTH);
         foreach ($candidates as $key => $rule) {
             if ($rule->exclusive) {
                 $totals = self::totals($lines);
@@ -64,6 +66,7 @@ final class Engine
             && self::eligible($rule, $context, (string) $key)
             && ($rule->methods === [] || in_array($methodId, $rule->methods, true) || in_array($rateId, $rule->methods, true))
             && ($rule->zones === [] || in_array($zoneId, $rule->zones, true))
+            && self::enoughOrdered($rule, $lines)
             && self::qualifies($rule, $lines, self::totals($lines)), ARRAY_FILTER_USE_BOTH);
         $exclusive = array_filter($candidates, static fn(Rule $rule): bool => $rule->exclusive);
         foreach ($exclusive as $key => $rule) {
@@ -112,10 +115,13 @@ final class Engine
         return round($price, $context->decimals);
     }
 
-    /** Whether the rule may apply for this customer, now: on, in its dates, theirs, its code present, its limits not reached. */
+    /** Whether the rule may apply for this customer, now: on, in its dates and times, theirs, its code present, its limits not reached. */
     public static function eligible(Rule $rule, Context $context, string $key): bool
     {
         if (!$rule->enabled || ($rule->from !== null && $context->now < $rule->from) || ($rule->until !== null && $context->now >= $rule->until)) {
+            return false;
+        }
+        if ($rule->times !== [] && array_filter($rule->times, static fn(WeekTime $time): bool => $time->has($context->now)) === []) {
             return false;
         }
         if (($rule->roles !== [] || $rule->customers !== [] || $rule->segments !== [])
@@ -309,7 +315,23 @@ final class Engine
         }
 
         return array_sum(array_map(static fn(Line $line): int => $line->quantity, $matching)) >= $rule->minQuantity
-            && array_sum(array_map(static fn(Line $line): float => $totals[$line->key] ?? $line->total(), $matching)) >= $rule->minSubtotal;
+            && self::reaches(array_sum(array_map(static fn(Line $line): float => $totals[$line->key] ?? $line->total(), $matching)), $rule->minSubtotal);
+    }
+
+    /**
+     * Whether the whole cart comes to what the rule needs, before any cart rule.
+     *
+     * @param list<Line> $lines
+     */
+    private static function enoughOrdered(Rule $rule, array $lines): bool
+    {
+        return self::reaches(array_sum(self::totals($lines)), $rule->minOrder);
+    }
+
+    /** Three items at 10.10 are 30.30, whatever a sum of floats says. */
+    private static function reaches(float $sum, float $minimum): bool
+    {
+        return round($sum - $minimum, self::PRECISION) >= 0.0;
     }
 
     private static function capped(Rule $rule, float $discount): float

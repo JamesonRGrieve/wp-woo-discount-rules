@@ -23,7 +23,7 @@ final class Shopper
         $held = array_fill_keys(Cart::heldHere(), 1);
 
         return new Context(
-            new DateTimeImmutable('now'),
+            new DateTimeImmutable('now', wp_timezone()),
             $userId,
             array_values(array_filter($user->roles, is_string(...))),
             Rules::segments($userId),

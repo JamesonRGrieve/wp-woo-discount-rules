@@ -30,7 +30,8 @@ A **rule** discounts one of:
 | Catalog price | the product's own price, shown as a sale price everywhere |
 
 Each rule can be limited to products and categories (with exclusions), to customers by role, account or
-segment, to dates, to a minimum quantity or subtotal, to a coupon code on the cart, and to a number of uses in
+segment, to dates and times of the week, to a minimum quantity or subtotal of the targeted items or a minimum for the
+whole order, to a coupon code on the cart, and to a number of uses in
 all and per customer; a cap limits its discount per order.
 
 **How rules combine:** catalog rules set product prices; cart rules then apply by priority (lowest first), each
@@ -50,6 +51,7 @@ use WooDiscountRules\Adjustment;
 use WooDiscountRules\Effect;
 use WooDiscountRules\Rule;
 use WooDiscountRules\Tier;
+use WooDiscountRules\WeekTime;
 use WooDiscountRules\Wp\Rules;
 
 // A rule mirrored from another system: found again by its external ID; unchanged, it writes nothing.
@@ -67,6 +69,10 @@ Rules::upsert('magento:catalogrule:4', new Rule('Wholesale', Effect::Catalog, va
 Rules::upsert('bigcommerce:bulk:12', new Rule('Mug bulk', Effect::Bulk, Adjustment::FixedPrice, products: [$mug],
     tiers: [new Tier(10, 9.5), new Tier(50, 8)], externalId: 'bigcommerce:bulk:12'));
 
+// Fridays from 17:00 to 19:00 and Saturday nights, on orders of 40 or more.
+Rules::upsert('square:rule:7', new Rule('Happy hour', Effect::Product, value: 20, externalId: 'square:rule:7',
+    minOrder: 40, times: [WeekTime::parse('fri 17:00-19:00'), WeekTime::parse('sat 22:00-02:00')]));
+
 Rules::remove('shopify:gid://shopify/DiscountAutomaticNode/1');  // gone from the source
 Rules::setSegments($userId, ['wholesale']);                     // segments rules can target
 Rules::get($id);                                                // the rule, or null
@@ -74,7 +80,7 @@ Rules::live();                                                  // published rul
 ```
 
 `Rule` refuses what can't be enforced (a percentage over 100, buy X get Y without X and Y, bulk pricing without
-tiers, a catalog rule with a code, dates that end before they start). The engine (`Engine::cart`,
+tiers, a catalog rule with a code or a minimum order, dates that end before they start). The engine (`Engine::cart`,
 `Engine::shipping`, `Engine::catalog`) works without WordPress.
 
 ## Status

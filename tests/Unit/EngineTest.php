@@ -16,6 +16,7 @@ use WooDiscountRules\Engine;
 use WooDiscountRules\Line;
 use WooDiscountRules\Rule;
 use WooDiscountRules\Tier;
+use WooDiscountRules\WeekTime;
 
 final class EngineTest extends TestCase
 {
@@ -39,6 +40,30 @@ final class EngineTest extends TestCase
         self::assertSame(['mug' => 10.0], $result->lines);
         self::assertSame(15.0, $result->price($this->lines[0]));
         self::assertSame(['1' => 10.0], $result->rules);
+    }
+
+    public function testTheWholeOrderCanHaveAMinimum(): void
+    {
+        // The mugs are 40 of the cart's 70.
+        $rules = static fn(float $order, float $items): array => ['1' => new Rule('Mugs', Effect::Product, value: 25, categories: [3], minSubtotal: $items, minOrder: $order)];
+        self::assertSame(['1' => 10.0], Engine::cart($rules(70, 0), $this->lines, $this->context)->rules);
+        self::assertSame([], Engine::cart($rules(70.01, 0), $this->lines, $this->context)->rules);
+        self::assertSame([], Engine::cart($rules(0, 70), $this->lines, $this->context)->rules, 'the other minimum is that of the targeted items');
+
+        $first = ['0' => new Rule('First', Effect::Order, value: 50, priority: 1)];
+        self::assertSame(['0' => 35.0, '1' => 5.0], Engine::cart($first + $rules(70, 0), $this->lines, $this->context)->rules, 'before discounts');
+
+        $free = ['1' => new Rule('Free', Effect::Shipping, value: 100, minOrder: 71)];
+        self::assertSame(12.0, Engine::shipping($free, $this->lines, $this->context, 'flat_rate', 'flat_rate:1', 1, 12.0)[0]);
+        self::assertSame(['1' => 7.58], Engine::cart(['1' => new Rule('x', Effect::Product, value: 25, minSubtotal: 30.3, minOrder: 30.3)], [new Line('cup', 1, 0, [], 3, 10.1)], $this->context)->rules, 'three at 10.10 are 30.30');
+    }
+
+    public function testARuleCanBeForSomeTimesOfTheWeek(): void
+    {
+        $rules = ['1' => new Rule('Tuesday noon', Effect::Product, value: 25, categories: [3], times: [WeekTime::parse('mon 09:00-10:00'), WeekTime::parse('tue 12:00-13:00')])];
+
+        self::assertSame(['1' => 10.0], Engine::cart($rules, $this->lines, $this->context)->rules);
+        self::assertSame([], Engine::cart($rules, $this->lines, new Context(new DateTimeImmutable('2026-12-22T13:00:00Z')))->rules);
     }
 
     public function testAVariationIsTargetedThroughItsProduct(): void
