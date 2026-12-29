@@ -24,6 +24,7 @@ final class AdminTest extends ShopTestCase
     {
         parent::setUp();
         \WC_Install::create_roles(); // the shop's own rights, which installing WordPress alone doesn't give the admin
+        wp_roles()->for_site(); // they are only in the database until the roles are read again, as the next request would
     }
 
     public function testTheFormIsReadAsItIsFilledIn(): void
